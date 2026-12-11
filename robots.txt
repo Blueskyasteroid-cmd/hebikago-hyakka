@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://blueskyasteroid-cmd.github.io/hebikago-hyakka/sitemap.xml
