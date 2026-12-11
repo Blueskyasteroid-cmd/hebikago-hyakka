@@ -127,6 +127,36 @@ function aff(name, d) { S.affection[name] = clamp((S.affection[name] || 0) + d, 
 function totalAff() { return Object.values(S.affection).reduce((a, b) => a + b, 0); }
 function item(name, d) { S.items[name] = Math.max(0, (S.items[name] || 0) + d); }
 function hasItem(name) { return (S.items[name] || 0) > 0; }
+/* 画像付きアイテム（中井さん提供素材）。持ち物はS.itemsに個数で保存され、
+   セーブ・バックアップにもそのまま含まれる */
+const ITEM_INFO = {
+  "徒花": { img: "adabana",
+    desc: "咲いても実を結ばない花。森の奥で、夕暮れ色の花びらを散らさずに咲いている。村では「結ばれなかった願いが花になったもの」と言われ、怪異への贈り物に喜ばれるという。" },
+  "死花": { img: "shibana",
+    desc: "禁足地にだけ咲く、死の匂いのする花。花びらは薄く透けて、血管のような赤い筋が走っている。摘むとき、遠くで誰かが名前を呼んだ気がした。赤縄様の祠に供えると、忘れたい記憶が少しだけ遠のくという。" },
+  "眠り花": { img: "nemuribana",
+    desc: "夜にだけ開く、白く透き通った花。甘い香りを嗅ぐと、まぶたが重くなる。屋根裏の鈴鼠が時々持ってきてくれる。枕元に置いて眠ると、夢の中で誰かが子守唄を歌ってくれるらしい。" },
+  "月華": { img: "gekka",
+    desc: "月夜の森で、月の光を集めて咲く花。花びらの先で小さな光が瞬いている。朝には消えてしまうため、村でも滅多に見られない。機構の管理者は、こういう珍しいものを好むという噂がある。" },
+  "血潮の実": { img: "chishio",
+    desc: "角目様が持ってくる赤い木の実が、夕闇の中で熟しきったもの。透き通るほど赤く、触れるとほんのり温かい。食べると夕焼けの味が濃く広がり、身体の芯から力が湧く。ただし、少しだけ人間から遠ざかる気がする。" }
+};
+function showItem(name) {
+  const info = ITEM_INFO[name];
+  setScene("room", info.img);
+  setBgmOverride(BGM_DEFAULT);
+  const list = [];
+  if (name === "眠り花") list.push({ label: "枕元に置いて眠る（体力回復）", fn: () => {
+    item("眠り花", -1); S.stamina = clamp(S.stamina + 30, 0, 100);
+    seq([[null, "眠り花を枕元に置いた。甘い香りに包まれて、深く眠った。夢の中で、誰かが子守唄を歌っていた。"]], () => showRecord());
+  }});
+  if (name === "血潮の実") list.push({ label: "食べてみる（体力回復・人間性低下）", fn: () => {
+    item("血潮の実", -1); S.stamina = clamp(S.stamina + 25, 0, 100); S.humanity -= 3;
+    seq([[null, "血潮の実を口に含むと、夕焼けの味が濃く広がった。身体の芯から力が湧いてくる。……少しだけ、人間から遠ざかった気がした。"]], () => showRecord());
+  }});
+  list.push({ label: "持ち物に戻る", fn: () => showRecord() });
+  seq([[null, `${name}×${S.items[name] || 0}`], [null, info.desc]], () => choices(list));
+}
 
 /* ---------- 表示（タイプライター式） ---------- */
 let typing = null, typeDone = null;
@@ -134,7 +164,7 @@ function setScene(img, portrait) {
   bgmScene = img; bgmOverride = null; updateBgm();
   $("scene-img").src = IMG[img] || IMG.entrance;
   const p = $("portrait");
-  if (portrait) { p.src = IMG[portrait]; p.hidden = false; p.style.objectFit = ["kakume","magatsudori","yuuyake","kyouya"].includes(portrait) ? "contain" : "cover"; } else { p.hidden = true; }
+  if (portrait) { p.src = IMG[portrait]; p.hidden = false; p.style.objectFit = ["kakume","magatsudori","yuuyake","kyouya","adabana","shibana","nemuribana","gekka","chishio"].includes(portrait) ? "contain" : "cover"; } else { p.hidden = true; }
 }
 function updateStatus() {
   $("status").hidden = false;
@@ -513,15 +543,16 @@ setBgmOverride(BGM_DEFAULT);
 const affText = Object.entries(S.affection).map(([k, v]) => `${k}：${v}`).join("　");
 const itemText = Object.entries(S.items).filter(([, v]) => v > 0).map(([k, v]) => `${k}×${v}`).join("、") || "なし";
 const endText = S.endings.length? S.endings.map(n => "END 0" + n).join("、"): "まだない";
+const recordChoices = Object.keys(ITEM_INFO).filter(n => hasItem(n))
+  .map(n => ({ label: `${n}を見る（×${S.items[n]}）`, fn: () => showItem(n) }));
+recordChoices.push({ label: "記録の管理（名前・バックアップ）", fn: () => manageRecord(daily) });
+recordChoices.push({ label: "戻る", fn: daily });
 seq([
 [null, `名前「${S.playerName}」／村での呼ばれ方「${S.nickname}」`],
 [null, `第${S.day}日 ${PHASES[S.phase]}／所持金 ${S.money.toLocaleString()}円／体力 ${S.stamina}／人間性 ${S.humanity}`],
 [null, `${affText}`],
 [null, `${itemText}\n${endText}`]
-], () => choices([
-{ label: "記録の管理（名前・バックアップ）", fn: () => manageRecord(daily) },
-{ label: "戻る", fn: daily }
-]));
+], () => choices(recordChoices));
 }
 function actFarm() {
 S.stamina -= 12; const earn = 300 + Math.floor(Math.random() * 400); S.money += earn;
@@ -552,6 +583,9 @@ seq([[null, "村を回って挨拶をした。人間の住民にも、人間以�
 }
 function actGather() {
 S.stamina -= 10; setScene(S.humanity <= 70? "forest_mist": "forest_sun");
+if (Math.random() < 0.25) { item("徒花", 1); setScene(S.humanity <= 70? "forest_mist": "forest_sun", "adabana");
+  seq([[null, "森の奥で、夕暮れ色の花が咲いていた。咲いても実を結ばない、徒花だ。"],
+       [null, "花びらは散る気配もなく、静かにこちらを見ている。を摘んだ。"]], advance); return; }
 const finds = ["珍しい木の実", "赤い木の実", "白い絹糸", "山の幸"];
 const f = rand(finds); item(f, 1);
 if (Math.random() < 0.4) { rand(DAILY_EVENTS.filter(e => e.when === "forest")).fn(); return;}
@@ -572,6 +606,9 @@ seq([[null, "深部の集落では、怪異たちが商店を営み、洗濯物�
 }
 function actForbidden() {
 setScene("forbidden"); S.place = "禁足地"; updateStatus(); S.humanity -= 4;
+if (Math.random() < 0.45) { item("死花", 1); S.humanity -= 2; setScene("forbidden", "shibana");
+  seq([[null, "禁足地。真紅の夕日が、暗い森に差し込んでいる。夕暮れが、終わらない。"],
+       [null, "足元に、透き通る花びらの花が咲いていた。死花だ。摘んだ瞬間、遠くで誰かが名前を呼んだ気がした。振り返ってはいけない。"]], advance); return; }
 seq([[null, "禁足地。真紅の夕日が、暗い森に差し込んでいる。夕暮れが、終わらない。"],
 [null, "遠くで鴉の声がした。夕焼鴉の言い伝えを思い出す。――都市伝説のはずなのに、背筋が冷えた。"]], advance);
 }
@@ -588,7 +625,16 @@ const lines = a >= 40
 ? [["角目様", "「お茶を淹れました。人間の方のお口に合うか、分かりませんが」"]]
 : [["角目様", "「こんばんは。……村の暮らしには、慣れましたか」"]];
 say(null, "玄関先に、赤い着物の女性が立っている。角目様だ。", () => choices([
-{ label: "話しかける", fn: () => { aff("角目様", 4); seq(lines, advance);}},
+{ label: "話しかける", fn: () => { aff("角目様", 4);
+  if (a >= 20 && Math.random() < 0.35) { item("血潮の実", 1); setScene("room", "chishio");
+    seq([...lines, ["角目様", "「そうそう、{nick}。今日は特別なものを持ってまいりました。赤い木の実が熟しきった、血潮の実です」"],
+         [null, "透き通るほど赤い実を受け取った。ほんのり温かい。"]], advance); }
+  else seq(lines, advance); }},
+...(hasItem("徒花") ? [{ label: "徒花を渡す", fn: () => {
+  item("徒花", -1); aff("角目様", 10); setScene("room", "adabana");
+  seq([["角目様", "「徒花……。私に、ですか。結ばれなかった願いを、こうして手渡してくださるなんて」"],
+       [null, "角目様は花を両手で包み、目元の角を震わせて微笑んだ。"]], advance);
+}}] : []),
 { label: "お茶を振る舞う", fn: () => { aff("角目様", 6); seq([["角目様", "「まあ。……温かいですね。ありがとうございます」"]], advance);}},
 { label: "供物を渡す（赤い木の実）", fn: () => {
 if (hasItem("赤い木の実")) { item("赤い木の実", -1); aff("角目様", 8); seq([["角目様", "「私に、ですか。……嬉しいです。大切にいただきます」"]], advance);}
@@ -636,13 +682,26 @@ seq([
 ["逢魔ヶ刻狂矢", "「おや、ご来訪ありがとうございます。村の暮らしはいかがですか」"],
 ["逢魔ヶ刻狂矢", "「注意事項は守っていただけておりますか。……日没後、背後から名前を呼ばれても、振り返ってはいけませんよ」"],
 [null, "機構の看板と狐の石像が、夕闇の中で静かにこちらを見ている。"]
-], advance);
+], () => {
+  if (!hasItem("月華")) { advance(); return; }
+  choices([
+    { label: "月華を渡す", fn: () => { item("月華", -1); aff("逢魔ヶ刻狂矢", 10); setScene("institution", "gekka");
+      seq([["逢魔ヶ刻狂矢", "「月華……。朝には消えてしまう花を、よくぞ摘んでこられましたね。ありがたく、記録に残させていただきます」"],
+           [null, "狂矢は花を両手で受け取り、紫のアイシャドウの目を細めて微笑んだ。"]], advance); } },
+    { label: "帰る", fn: advance }
+  ]);
+});
 }
 function actShrine() {
 setScene("entrance"); S.place = "赤縄様の祠"; updateStatus();
 const shrineChoices = () => {
 choices([
 { label: "お参りだけして帰る", fn: () => { aff("赤縄様", 4); seq([[null, "手を合わせると、心が少し軽くなった。"]], advance);}},
+...(hasItem("死花") ? [{ label: "死花を供える", fn: () => {
+  item("死花", -1); aff("赤縄様", 10); S.humanity -= 2; setScene("entrance", "shibana");
+  seq([[null, "死花を祠に供えた。赤い縄が、そっと花を絡め取る。"],
+       [null, "忘れたい記憶が、ほんの少しだけ遠のいた気がした。"]], advance);
+}}] : []),
 { label: "過去の記憶をすべて奉納する", fn: () => ending(4)},
 { label: "引き返す", fn: () => advance()}
 ]);
@@ -661,12 +720,19 @@ seq([[null, "屋根裏から、ちりん、と鈴の音。枕元に、失くし�
 [null, "鈴鼠が持ってきてくれたらしい。を受け取った。"]], advance); return;
 }
 aff("鈴鼠", 5);
+if (Math.random() < 0.35) { item("眠り花", 1); setScene("room", "nemuribana");
+  seq([[null, "屋根裏に向かって声をかけると、ちりん、ちりん、と鈴が鳴った。"],
+       [null, "天井の隙間から、白く透き通った花が落ちてきた。眠り花だ。鈴鼠が持ってきてくれたらしい。甘い香りがする。"]], advance); return; }
 seq([[null, "屋根裏に向かって声をかけると、ちりん、ちりん、と鈴が鳴った。"],
 [null, a >= 25? "最近は、盗むより持ってくることの方が多くなった気がする。": "今夜も何か盗まれるかもしれない。けれど、少し楽しみでもある。"]], advance);
 }
 function nightEvent() {
 setScene("forest");
-if (Math.random() < 0.75) { rand(DAILY_EVENTS.filter(e => e.when === "night")).fn(); return;}
+const nightRoll = Math.random();
+if (nightRoll < 0.3) { item("月華", 1); setScene("forest", "gekka");
+  seq([[null, "月夜の森を歩いていると、木々の間で小さな光が瞬いていた。"],
+       [null, "月の光を集めて咲く、月華だ。朝には消えてしまうという。そっと摘んだ。"]], advance); return; }
+if (nightRoll < 0.85) { rand(DAILY_EVENTS.filter(e => e.when === "night")).fn(); return;}
 seq([[null, "静かな夜だった。遠くで神楽鈴の音がして、すぐに止んだ。"],
 [null, "見覚えのない供物が玄関先に置かれていた。注意事項どおり、翌朝まで放置することにした。"]], advance);
 }
