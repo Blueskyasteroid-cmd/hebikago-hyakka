@@ -15,7 +15,7 @@ const BGM_TRACKS = {
   forest: "forest_bgm", forest_sun: "forest_bgm", forest_mist: "forest_bgm",
   forbidden: "forest_bgm", magatsudori_nest: "nest_bgm"
 };
-const BGM_VOLUME = 0.15; // 全曲共通、大きすぎない控えめな音量
+const BGM_VOLUME = 0.08; // 全曲共通、大きすぎない控えめな音量
 const BGM_DEFAULT = "default_bgm"; // BGM割り当てのない場面・画面のみこの曲（既存場面には適用しない）
 let bgmAudios = {}, bgmScene = null, bgmOverride = null, bgmInteracted = false;
 let bgmCurrent = null;   // 今鳴らすべき曲（nullなら無音）
