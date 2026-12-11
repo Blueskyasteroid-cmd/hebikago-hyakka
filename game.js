@@ -4,10 +4,10 @@ const $ = id => document.getElementById(id);
 const PHASES = ["朝", "昼", "夕刻", "夜"];
 const SAVE_KEY = "hebikago-hyakka-save-v1";
 const BGM_KEY = "hebikago-hyakka-bgm";
-/* 場面ごとのBGM（中井さん提供）。村の日常はvillage_bgm、森はforest_bgm、
-   禍津鳥の巣の湖はnest_bgm。曲が変わるときはクロスフェードする */
+/* 場面ごとのBGM（中井さん提供）。村の日常はvillage_bgm、自宅はhome_bgm、
+   森はforest_bgm、禍津鳥の巣の湖はnest_bgm。曲が変わるときはクロスフェードする */
 const BGM_TRACKS = {
-  entrance: "village_bgm", room: "village_bgm", institution: "village_bgm",
+  entrance: "village_bgm", room: "home_bgm", institution: "village_bgm",
   deep: "village_bgm",
   forest: "forest_bgm", forest_sun: "forest_bgm", forest_mist: "forest_bgm",
   forbidden: "forest_bgm", magatsudori_nest: "nest_bgm"
