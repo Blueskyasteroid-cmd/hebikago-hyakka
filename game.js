@@ -18,7 +18,10 @@ const BGM_TRACKS = {
 };
 /* 音量はプレイヤーがスライダーで調整できる（0〜100%）。
    スライダー100%でも大きすぎないよう上限を0.32とし、
-   初期値25%が従来の0.08に相当する。0%で実質無音 */
+   初期値25%が従来の0.08に相当する。0%で実質無音。
+   iOS SafariはAudio要素のvolumeを無視するため、音量はWeb Audio APIの
+   GainNodeで制御する（PCのChrome/Edge/Firefox/Safariでも同じ経路で効く）。
+   Web Audioが使えない環境では従来のaudio.volume方式にフォールバックする */
 const BGM_VOLUME_MAX = 0.32;
 const BGM_VOLUME_DEFAULT = 0.08;
 let bgmVolume = BGM_VOLUME_DEFAULT;
@@ -31,13 +34,56 @@ let bgmAudios = {}, bgmScene = null, bgmOverride = null, bgmInteracted = false;
 let bgmCurrent = null;   // 今鳴らすべき曲（nullなら無音）
 let bgmGeneration = 0;   // 世代番号。古い再生・フェード処理を無効化する
 let bgmFadeTimer = null; // フェードイン用タイマー（常に最大1つ）
+let bgmStarting = null;  // play()の完了待ちの曲キー（再開判定用）
 let bgmEnabled = true;
 try { bgmEnabled = localStorage.getItem(BGM_KEY) !== "off"; } catch (e) {}
+let bgmCtx = null;            // AudioContext（初回タップ時に生成）
+let bgmWebAudioFailed = false; // Web Audioが使えない環境（volume方式で制御）
+let bgmGains = {};            // 曲キー -> GainNode（接続済みの曲のみ）
+let bgmGainFailed = {};       // 曲キー -> true（接続失敗。その曲はvolume方式）
 function bgmWantedTrack() {
   if (!bgmEnabled || !bgmInteracted) return null;
   const key = bgmOverride || BGM_TRACKS[bgmScene] || BGM_DEFAULT;
   if (typeof AUDIO === "undefined" || !AUDIO[key]) return null;
   return key;
+}
+/* AudioContextを生成・再開する。必ずユーザー操作（タップ等）の流れで呼ぶ。
+   iOSの自動再生制限のため、生成もresumeも操作直後に行う。
+   既に作られたAudio要素があればGainNodeへ接続し直す */
+function bgmUnlock() {
+  if (bgmWebAudioFailed) return;
+  try {
+    if (!bgmCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { bgmWebAudioFailed = true; return; }
+      bgmCtx = new AC();
+      for (const key of Object.keys(bgmAudios)) bgmConnect(key);
+    }
+    if (bgmCtx.state === "suspended" && bgmCtx.resume) {
+      const p = bgmCtx.resume();
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (e) {
+    /* 生成に失敗したらvolume方式のままにする（接続済みの曲はGainNodeで制御） */
+    if (!bgmCtx) bgmWebAudioFailed = true;
+  }
+}
+/* Audio要素をGainNode経由で出力へ接続する（要素ごとに一度だけ）。
+   接続後は要素側のvolumeを1にし、音量はGainNodeだけで制御する */
+function bgmConnect(key) {
+  const a = bgmAudios[key];
+  if (!a || !bgmCtx || bgmGains[key] || bgmGainFailed[key]) return;
+  try {
+    const gain = bgmCtx.createGain();
+    gain.gain.value = a.volume; // 現在の音量を引き継いでから接続する
+    gain.connect(bgmCtx.destination);
+    const source = bgmCtx.createMediaElementSource(a);
+    source.connect(gain);
+    bgmGains[key] = gain;
+    a.volume = 1;
+  } catch (e) {
+    bgmGainFailed[key] = true; // この曲はaudio.volume方式で制御する
+  }
 }
 function bgmEnsure(key) {
   if (!bgmAudios[key]) {
@@ -45,8 +91,22 @@ function bgmEnsure(key) {
     a.loop = true;
     a.volume = 0;
     bgmAudios[key] = a;
+    bgmConnect(key); // AudioContextがあればGainNodeへ（なければvolume方式）
   }
   return bgmAudios[key];
+}
+/* 曲の現在の出力レベル（GainNode接続時はgain値、未接続時はvolume） */
+function bgmGetLevel(key) {
+  const gain = bgmGains[key];
+  if (gain) return gain.gain.value;
+  const a = bgmAudios[key];
+  return a ? a.volume : 0;
+}
+function bgmSetLevel(key, value) {
+  const gain = bgmGains[key];
+  if (gain) { try { gain.gain.value = value; } catch (e) {} return; }
+  const a = bgmAudios[key];
+  if (a) { try { a.volume = value; } catch (e) {} }
 }
 /* 曲を確実に止める。再生開始待ち（play()のPromise未解決）の曲も対象にする。
    止めた後に遅れて再生が始まった場合は、play()側の世代チェックで止め直す */
@@ -55,23 +115,24 @@ function bgmStop(key) {
   if (!a) return;
   try { a.pause(); } catch (e) {}
   try { a.currentTime = 0; } catch (e) {}
-  a.volume = 0;
+  bgmSetLevel(key, 0);
 }
 function bgmFadeIn(key, generation) {
-  const a = bgmEnsure(key);
+  bgmEnsure(key);
   clearInterval(bgmFadeTimer);
   bgmFadeTimer = setInterval(() => {
     if (generation !== bgmGeneration || bgmCurrent !== key) {
       clearInterval(bgmFadeTimer); bgmFadeTimer = null; return;
     }
+    const level = bgmGetLevel(key);
     const step = Math.max(0.003, bgmVolume * 0.18);
-    if (a.volume >= bgmVolume - step) {
-      a.volume = bgmVolume;
+    if (level >= bgmVolume - step) {
+      bgmSetLevel(key, bgmVolume);
       clearInterval(bgmFadeTimer); bgmFadeTimer = null;
     } else {
-      a.volume = clamp(a.volume + step, 0, bgmVolume);
+      bgmSetLevel(key, Math.min(level + step, bgmVolume));
     }
-  }, 60);
+  }, 50);
 }
 function updateBgm() {
   const want = bgmWantedTrack();
@@ -91,15 +152,20 @@ function updateBgm() {
   if (want) bgmStart(want, bgmGeneration);
 }
 function bgmStart(key, generation) {
+  bgmUnlock(); // AudioContextの生成・再開（操作の流れで呼ばれる）
   const a = bgmEnsure(key);
-  a.volume = 0;
+  bgmSetLevel(key, 0);
+  bgmStarting = key;
   const p = a.play();
   if (p && p.then) {
     p.then(() => {
+      if (bgmStarting === key) bgmStarting = null;
       /* 再生開始が遅れた間に場面が変わっていたら、鳴り始めた曲を止める。
          同じ曲に戻ってきている場合は止めない（今鳴らすべき曲のため） */
       if (bgmCurrent !== key) bgmStop(key);
-    }).catch(() => {});
+    }).catch(() => { if (bgmStarting === key) bgmStarting = null; });
+  } else {
+    bgmStarting = null;
   }
   bgmFadeIn(key, generation);
 }
@@ -125,7 +191,7 @@ function setBgmVolume(volume) {
   bgmVolumeUi();
   if (bgmCurrent && bgmAudios[bgmCurrent]) {
     clearInterval(bgmFadeTimer); bgmFadeTimer = null;
-    bgmAudios[bgmCurrent].volume = bgmVolume;
+    bgmSetLevel(bgmCurrent, bgmVolume); // GainNode（またはvolume）へ即反映
   }
 }
 
@@ -1365,17 +1431,25 @@ seq(steps, () => choices([
 /* ---------- 起動 ---------- */
 // ブラウザの仕様上、初回はタップ等の操作後に再生を始める
 document.addEventListener("pointerdown", () => {
-  if (!bgmInteracted) { bgmInteracted = true; updateBgm(); }
+  const first = !bgmInteracted;
+  bgmInteracted = true;
+  bgmUnlock(); // 初回タップでAudioContextを生成し、割り込み後は再開する
+  /* 初回タップで再生開始。OSの割り込み等で止まっていた場合もタップで再開する */
+  if (first || (bgmCurrent && bgmAudios[bgmCurrent] && bgmAudios[bgmCurrent].paused && bgmStarting !== bgmCurrent)) updateBgm();
 });
 bgmButtonLabel();
 bgmVolumeUi();
-$("bgm-volume").addEventListener("input", e => {
+const bgmVolumeInput = e => {
   bgmInteracted = true;
+  bgmUnlock();
   setBgmVolume(Number(e.target.value) / 100 * BGM_VOLUME_MAX);
   updateBgm();
-});
+};
+$("bgm-volume").addEventListener("input", bgmVolumeInput);
+$("bgm-volume").addEventListener("change", bgmVolumeInput);
 $("btn-bgm").addEventListener("click", () => {
   bgmInteracted = true;
+  bgmUnlock();
   bgmEnabled = !bgmEnabled;
   try { localStorage.setItem(BGM_KEY, bgmEnabled ? "on" : "off"); } catch (e) {}
   bgmButtonLabel();
