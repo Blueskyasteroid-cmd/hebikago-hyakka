@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://blueskyasteroid-cmd.github.io/hebikago-hyakka/</loc>
     <lastmod>2026-12-12</lastmod>
     <changefreq>monthly</changefreq>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://blueskyasteroid-cmd.github.io/hebikago-hyakka/og.jpg</image:loc>
+      <image:title>蛇籠村百怪録 ― 蛇籠村見聞録 ― 蛇籠村の入り口</image:title>
+    </image:image>
   </url>
 </urlset>

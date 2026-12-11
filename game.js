@@ -5,21 +5,24 @@ const PHASES = ["朝", "昼", "夕刻", "夜"];
 const SAVE_KEY = "hebikago-hyakka-save-v1";
 const BGM_KEY = "hebikago-hyakka-bgm";
 /* 場面ごとのBGM（中井さん提供）。村の日常はvillage_bgm、自宅はhome_bgm、
-   森はforest_bgm、禍津鳥の巣の湖はnest_bgm。曲が変わるときはクロスフェードする */
+   森はforest_bgm、禍津鳥の巣の湖はnest_bgm。割り当てのない場面・画面
+   （エンディング、記録の管理・記録を見る、名前入力など）はdefault_bgm。
+   曲が変わるときはクロスフェードする */
 const BGM_TRACKS = {
   entrance: "village_bgm", room: "home_bgm", institution: "village_bgm",
   deep: "village_bgm",
   forest: "forest_bgm", forest_sun: "forest_bgm", forest_mist: "forest_bgm",
   forbidden: "forest_bgm", magatsudori_nest: "nest_bgm"
 };
-const BGM_VOLUME = 0.25;
-let bgmAudios = {}, bgmFades = {}, bgmScene = null, bgmInteracted = false;
+const BGM_VOLUME = 0.15; // 全曲共通、大きすぎない控えめな音量
+const BGM_DEFAULT = "default_bgm";
+let bgmAudios = {}, bgmFades = {}, bgmScene = null, bgmOverride = null, bgmInteracted = false;
 let bgmEnabled = true;
 try { bgmEnabled = localStorage.getItem(BGM_KEY) !== "off"; } catch (e) {}
 function bgmWantedTrack() {
   if (!bgmEnabled || !bgmInteracted) return null;
-  const key = BGM_TRACKS[bgmScene];
-  if (!key || typeof AUDIO === "undefined" || !AUDIO[key]) return null;
+  const key = bgmOverride || BGM_TRACKS[bgmScene] || BGM_DEFAULT;
+  if (typeof AUDIO === "undefined" || !AUDIO[key]) return null;
   return key;
 }
 function bgmEnsure(key) {
@@ -57,6 +60,7 @@ function updateBgm() {
     bgmFadeTo(want, BGM_VOLUME);
   }
 }
+function setBgmOverride(key) { bgmOverride = key; updateBgm(); }
 function bgmButtonLabel() {
   const b = $("btn-bgm");
   if (!b) return;
@@ -127,7 +131,7 @@ function hasItem(name) { return (S.items[name] || 0) > 0; }
 /* ---------- 表示（タイプライター式） ---------- */
 let typing = null, typeDone = null;
 function setScene(img, portrait) {
-  bgmScene = img; updateBgm();
+  bgmScene = img; bgmOverride = null; updateBgm();
   $("scene-img").src = IMG[img] || IMG.entrance;
   const p = $("portrait");
   if (portrait) { p.src = IMG[portrait]; p.hidden = false; p.style.objectFit = ["kakume","magatsudori","yuuyake","kyouya"].includes(portrait) ? "contain" : "cover"; } else { p.hidden = true; }
@@ -190,6 +194,7 @@ function note(text, next) { say(null, text, next); }
 /* ---------- 名前入力 ---------- */
 let nameCallback = null;
 function openNameBox(titleText, current, onOk, onCancel) {
+  setBgmOverride(BGM_DEFAULT);
   $("name-title").textContent = titleText;
   $("input-player-name").value = current && current.playerName !== "主人公" ? current.playerName : "";
   $("input-nickname").value = current && current.nickname !== "隣人さん" ? current.nickname : "";
@@ -271,6 +276,7 @@ function importBackup(cb) {
 
 /* ---------- 記録の管理（名前変更・バックアップ） ---------- */
 function manageRecord(back) {
+  setBgmOverride(BGM_DEFAULT);
   // back: 戻り先の関数。対象は進行中のデータ、なければ保存済みデータ
   const target = (S && S.started) ? S : load();
   $("title-box").hidden = true;
@@ -503,6 +509,7 @@ choices(list);
 });
 }
 function showRecord() {
+setBgmOverride(BGM_DEFAULT);
 const affText = Object.entries(S.affection).map(([k, v]) => `${k}：${v}`).join("　");
 const itemText = Object.entries(S.items).filter(([, v]) => v > 0).map(([k, v]) => `${k}×${v}`).join("、") || "なし";
 const endText = S.endings.length? S.endings.map(n => "END 0" + n).join("、"): "まだない";
@@ -772,6 +779,7 @@ function ending(n) {
 if (!S.endings.includes(n)) S.endings.push(n);
 save();
 setScene(n === 2? "entrance": n === 3? "forbidden": "room", n === 5? "kakume": null);
+setBgmOverride(BGM_DEFAULT);
 const [titleText, summary, body] = ENDINGS[n];
 const steps = [[null, titleText], [null, summary], [null, body]];
 if (n === 5) steps.push(["主人公", "「お隣に住んでおります。こちら、つまらないものですが」"]);
