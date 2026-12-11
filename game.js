@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const PHASES = ["朝", "昼", "夕刻", "夜"];
 const SAVE_KEY = "hebikago-hyakka-save-v1";
 const BGM_KEY = "hebikago-hyakka-bgm";
+const BGM_VOLUME_KEY = "hebikago-hyakka-bgm-volume";
 /* 場面ごとのBGM（中井さん提供）。村の日常はvillage_bgm、自宅はhome_bgm、
    森はforest_bgm、禍津鳥の巣の湖はnest_bgm。割り当てのない場面・画面
    （エンディング、記録の管理・記録を見る、名前入力など）はdefault_bgm。
@@ -15,7 +16,16 @@ const BGM_TRACKS = {
   forest: "forest_bgm", forest_sun: "forest_bgm", forest_mist: "forest_bgm",
   forbidden: "forest_bgm", magatsudori_nest: "nest_bgm"
 };
-const BGM_VOLUME = 0.08; // 全曲共通、大きすぎない控えめな音量
+/* 音量はプレイヤーがスライダーで調整できる（0〜100%）。
+   スライダー100%でも大きすぎないよう上限を0.32とし、
+   初期値25%が従来の0.08に相当する。0%で実質無音 */
+const BGM_VOLUME_MAX = 0.32;
+const BGM_VOLUME_DEFAULT = 0.08;
+let bgmVolume = BGM_VOLUME_DEFAULT;
+try {
+  const savedVolume = parseFloat(localStorage.getItem(BGM_VOLUME_KEY));
+  if (isFinite(savedVolume)) bgmVolume = Math.max(0, Math.min(BGM_VOLUME_MAX, savedVolume));
+} catch (e) {}
 const BGM_DEFAULT = "default_bgm"; // BGM割り当てのない場面・画面のみこの曲（既存場面には適用しない）
 let bgmAudios = {}, bgmScene = null, bgmOverride = null, bgmInteracted = false;
 let bgmCurrent = null;   // 今鳴らすべき曲（nullなら無音）
@@ -54,11 +64,12 @@ function bgmFadeIn(key, generation) {
     if (generation !== bgmGeneration || bgmCurrent !== key) {
       clearInterval(bgmFadeTimer); bgmFadeTimer = null; return;
     }
-    if (a.volume >= BGM_VOLUME - 0.01) {
-      a.volume = BGM_VOLUME;
+    const step = Math.max(0.003, bgmVolume * 0.18);
+    if (a.volume >= bgmVolume - step) {
+      a.volume = bgmVolume;
       clearInterval(bgmFadeTimer); bgmFadeTimer = null;
     } else {
-      a.volume = clamp(a.volume + 0.015, 0, BGM_VOLUME);
+      a.volume = clamp(a.volume + step, 0, bgmVolume);
     }
   }, 60);
 }
@@ -98,6 +109,24 @@ function bgmButtonLabel() {
   if (!b) return;
   b.textContent = bgmEnabled ? "BGM：入" : "BGM：切";
   b.setAttribute("aria-pressed", bgmEnabled ? "true" : "false");
+}
+/* 音量スライダー（0〜100%）と現在の設定値を同期する */
+function bgmVolumeUi() {
+  const percent = Math.round(bgmVolume / BGM_VOLUME_MAX * 100);
+  const slider = $("bgm-volume"), label = $("bgm-volume-value");
+  if (slider) slider.value = String(percent);
+  if (label) label.textContent = percent + "%";
+}
+/* 音量を設定し、保存して、今鳴っている曲へ即座に反映する。
+   触るのは現在の曲だけなので、調整で曲が重なることはない */
+function setBgmVolume(volume) {
+  bgmVolume = clamp(Number(volume) || 0, 0, BGM_VOLUME_MAX);
+  try { localStorage.setItem(BGM_VOLUME_KEY, String(bgmVolume)); } catch (e) {}
+  bgmVolumeUi();
+  if (bgmCurrent && bgmAudios[bgmCurrent]) {
+    clearInterval(bgmFadeTimer); bgmFadeTimer = null;
+    bgmAudios[bgmCurrent].volume = bgmVolume;
+  }
 }
 
 let S = null; // game state
@@ -1339,6 +1368,12 @@ document.addEventListener("pointerdown", () => {
   if (!bgmInteracted) { bgmInteracted = true; updateBgm(); }
 });
 bgmButtonLabel();
+bgmVolumeUi();
+$("bgm-volume").addEventListener("input", e => {
+  bgmInteracted = true;
+  setBgmVolume(Number(e.target.value) / 100 * BGM_VOLUME_MAX);
+  updateBgm();
+});
 $("btn-bgm").addEventListener("click", () => {
   bgmInteracted = true;
   bgmEnabled = !bgmEnabled;
