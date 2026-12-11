@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>蛇籠村百怪録 ― 蛇籠村見聞録・人ならざるものと暮らす日々 ―</title>
+<meta name="description" content="民俗ホラー・田舎暮らし・怪異探索アドベンチャー「蛇籠村百怪録（蛇籠村見聞録 ― 人ならざるものと暮らす日々 ―）」。怪異が当たり前に存在する蛇籠村で、角目様や鈴鼠ら人ならざる住民と交流しながら何百日でも暮らせるブラウザゲーム。人間にとっての非日常は、彼らにとっての日常である。">
+<meta name="keywords" content="蛇籠村百怪録,蛇籠村見聞録,民俗ホラー,怪異,田舎暮らし,アドベンチャーゲーム,旧人類慰霊機構,角目様">
+<link rel="canonical" href="https://blueskyasteroid-cmd.github.io/hebikago-hyakka/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="蛇籠村百怪録 ― 蛇籠村見聞録・人ならざるものと暮らす日々 ―">
+<meta property="og:description" content="人間にとっての非日常は、彼らにとっての日常である。怪異と暮らす村での生活シミュレーション・アドベンチャー。">
+<meta property="og:url" content="https://blueskyasteroid-cmd.github.io/hebikago-hyakka/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="蛇籠村百怪録 ― 蛇籠村見聞録 ―">
+<meta name="twitter:description" content="人間にとっての非日常は、彼らにとっての日常である。怪異と暮らす村での生活アドベンチャー。">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoGame","name":"蛇籠村百怪録（蛇籠村見聞録 ― 人ならざるものと暮らす日々 ―）","genre":["民俗ホラー","田舎暮らし","怪異探索","アドベンチャー"],"gamePlatform":"Web browser","applicationCategory":"Game","inLanguage":"ja","url":"https://blueskyasteroid-cmd.github.io/hebikago-hyakka/"}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"蛇籠村百怪録はどんなゲームですか？","acceptedAnswer":{"@type":"Answer","text":"怪異が当たり前に存在する蛇籠村で生活する民俗ホラー・田舎暮らしアドベンチャーです。畑仕事や森の採取をしながら、角目様や鈴鼠など人ならざる住民と交流し、エンディングを迎えずに何百日でも暮らすことができます。"}},
+{"@type":"Question","name":"セーブはできますか？","acceptedAnswer":{"@type":"Answer","text":"はい。進行状況はブラウザのlocalStorageに自動保存され、タイトル画面の「続きから」で再開できます。主人公の名前も入力でき、セーブデータはJSONファイルとして書き出してバックアップ・復元もできます。"}},
+{"@type":"Question","name":"エンディングは何種類ありますか？","acceptedAnswer":{"@type":"Answer","text":"5種類あります。村に留まる、帰郷する、神隠し、忘却、そして怪異と深い信頼関係を築いた場合の隠しエンディングです。エンディング後も暮らし続けることができます。"}},
+{"@type":"Question","name":"スマホで遊べますか？","acceptedAnswer":{"@type":"Answer","text":"はい。スマートフォンのブラウザでも遊べるレスポンシブデザインです。"}},
+{"@type":"Question","name":"人間性とは何ですか？","acceptedAnswer":{"@type":"Answer","text":"主人公が人間である度合いを示すステータスです。低下するにつれて、今まで見えなかった怪異や建物が見えるようになります。"}}
+]}
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="scene">
+    <img id="scene-img" alt="">
+    <img id="portrait" alt="" hidden>
+    <div id="scene-shade"></div>
+    <div id="title-box" hidden>
+      <div class="title-sub">蛇籠村見聞録</div>
+      <h1>蛇籠村百怪録</h1>
+      <div class="title-tag">― 人ならざるものと暮らす日々 ―</div>
+      <p class="title-theme">「人間にとっての非日常は、彼らにとっての日常である。」</p>
+    </div>
+  </div>
+  <div id="status" hidden>
+    <span id="st-day"></span>
+    <span id="st-money"></span>
+    <span class="bar-wrap">体力<span class="bar"><span id="st-stamina"></span></span></span>
+    <span class="bar-wrap">人間性<span class="bar humanity"><span id="st-humanity"></span></span></span>
+    <span id="st-place"></span>
+  </div>
+  <div id="window">
+    <div id="nameplate" hidden></div>
+    <div id="text"></div>
+    <div id="next-mark" hidden>▼</div>
+    <div id="choices"></div>
+  </div>
+  <footer>
+    <span>蛇籠村百怪録 ― 蛇籠村見聞録 ―</span>
+    <button id="btn-save-note" type="button">記録について</button>
+  </footer>
+  <div id="name-box" hidden>
+    <div class="name-panel">
+      <div class="name-title" id="name-title">転入届</div>
+      <p class="name-desc">機構へ提出する転入届に、名前を記入してください。<br>空欄のままでも構いません。</p>
+      <label class="name-label" for="input-player-name">主人公の名前</label>
+      <input id="input-player-name" type="text" maxlength="12" placeholder="主人公" autocomplete="off">
+      <label class="name-label" for="input-nickname">村での呼ばれ方（あだ名）</label>
+      <input id="input-nickname" type="text" maxlength="12" placeholder="隣人さん" autocomplete="off">
+      <div class="name-buttons">
+        <button id="btn-name-ok" type="button">この名前で暮らす</button>
+        <button id="btn-name-cancel" type="button">戻る</button>
+      </div>
+    </div>
+  </div>
+  <input id="input-backup-file" type="file" accept=".json,application/json" hidden>
+</div>
+<script src="images.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
