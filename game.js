@@ -7,7 +7,8 @@ const BGM_KEY = "hebikago-hyakka-bgm";
 /* 場面ごとのBGM（中井さん提供）。村の日常はvillage_bgm、自宅はhome_bgm、
    森はforest_bgm、禍津鳥の巣の湖はnest_bgm。割り当てのない場面・画面
    （エンディング、記録の管理・記録を見る、名前入力など）はdefault_bgm。
-   既にBGMがある場面の割り当ては変えない。曲が変わるときはクロスフェードする */
+   既にBGMがある場面の割り当ては変えない。曲が変わるときは、前の曲を
+   確実に止めてから次の曲を始める（同時に鳴るのは常に1曲だけ） */
 const BGM_TRACKS = {
   entrance: "village_bgm", room: "home_bgm", institution: "village_bgm",
   deep: "village_bgm",
@@ -16,7 +17,10 @@ const BGM_TRACKS = {
 };
 const BGM_VOLUME = 0.15; // 全曲共通、大きすぎない控えめな音量
 const BGM_DEFAULT = "default_bgm"; // BGM割り当てのない場面・画面のみこの曲（既存場面には適用しない）
-let bgmAudios = {}, bgmFades = {}, bgmScene = null, bgmOverride = null, bgmInteracted = false;
+let bgmAudios = {}, bgmScene = null, bgmOverride = null, bgmInteracted = false;
+let bgmCurrent = null;   // 今鳴らすべき曲（nullなら無音）
+let bgmGeneration = 0;   // 世代番号。古い再生・フェード処理を無効化する
+let bgmFadeTimer = null; // フェードイン用タイマー（常に最大1つ）
 let bgmEnabled = true;
 try { bgmEnabled = localStorage.getItem(BGM_KEY) !== "off"; } catch (e) {}
 function bgmWantedTrack() {
@@ -34,31 +38,59 @@ function bgmEnsure(key) {
   }
   return bgmAudios[key];
 }
-function bgmFadeTo(key, target, done) {
+/* 曲を確実に止める。再生開始待ち（play()のPromise未解決）の曲も対象にする。
+   止めた後に遅れて再生が始まった場合は、play()側の世代チェックで止め直す */
+function bgmStop(key) {
+  const a = bgmAudios[key];
+  if (!a) return;
+  try { a.pause(); } catch (e) {}
+  try { a.currentTime = 0; } catch (e) {}
+  a.volume = 0;
+}
+function bgmFadeIn(key, generation) {
   const a = bgmEnsure(key);
-  clearInterval(bgmFades[key]);
-  bgmFades[key] = setInterval(() => {
-    const diff = target - a.volume;
-    if (Math.abs(diff) <= 0.02) {
-      a.volume = target; clearInterval(bgmFades[key]); bgmFades[key] = null;
-      if (done) done();
+  clearInterval(bgmFadeTimer);
+  bgmFadeTimer = setInterval(() => {
+    if (generation !== bgmGeneration || bgmCurrent !== key) {
+      clearInterval(bgmFadeTimer); bgmFadeTimer = null; return;
+    }
+    if (a.volume >= BGM_VOLUME - 0.01) {
+      a.volume = BGM_VOLUME;
+      clearInterval(bgmFadeTimer); bgmFadeTimer = null;
     } else {
-      a.volume = clamp(a.volume + Math.sign(diff) * 0.02, 0, 1);
+      a.volume = clamp(a.volume + 0.015, 0, BGM_VOLUME);
     }
   }, 60);
 }
 function updateBgm() {
   const want = bgmWantedTrack();
+  if (want === bgmCurrent) {
+    /* 同じ曲のまま。止まっていたら（初回タップ直後など）鳴らし直す */
+    if (want && bgmAudios[want] && bgmAudios[want].paused) bgmStart(want, bgmGeneration);
+    return;
+  }
+  /* 曲が変わる（または無音になる）: 世代を進めて古い処理を無効化し、
+     鳴らすべき曲以外は全て即座に停止してから次の曲を始める */
+  bgmGeneration++;
+  bgmCurrent = want;
+  clearInterval(bgmFadeTimer); bgmFadeTimer = null;
   for (const key of Object.keys(bgmAudios)) {
-    if (key !== want && !bgmAudios[key].paused) {
-      bgmFadeTo(key, 0, () => { if (bgmWantedTrack() !== key) bgmAudios[key].pause(); });
-    }
+    if (key !== want) bgmStop(key);
   }
-  if (want) {
-    const a = bgmEnsure(want);
-    if (a.paused) { const p = a.play(); if (p && p.catch) p.catch(() => {}); }
-    bgmFadeTo(want, BGM_VOLUME);
+  if (want) bgmStart(want, bgmGeneration);
+}
+function bgmStart(key, generation) {
+  const a = bgmEnsure(key);
+  a.volume = 0;
+  const p = a.play();
+  if (p && p.then) {
+    p.then(() => {
+      /* 再生開始が遅れた間に場面が変わっていたら、鳴り始めた曲を止める。
+         同じ曲に戻ってきている場合は止めない（今鳴らすべき曲のため） */
+      if (bgmCurrent !== key) bgmStop(key);
+    }).catch(() => {});
   }
+  bgmFadeIn(key, generation);
 }
 function setBgmOverride(key) { bgmOverride = key; updateBgm(); }
 function bgmButtonLabel() {
