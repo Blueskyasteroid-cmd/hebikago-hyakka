@@ -128,7 +128,7 @@ function setScene(img, portrait) {
   bgmScene = img; updateBgm();
   $("scene-img").src = IMG[img] || IMG.entrance;
   const p = $("portrait");
-  if (portrait) { p.src = IMG[portrait]; p.hidden = false; p.style.objectFit = ["kakume","magatsudori","yuuyake"].includes(portrait) ? "contain" : "cover"; } else { p.hidden = true; }
+  if (portrait) { p.src = IMG[portrait]; p.hidden = false; p.style.objectFit = ["kakume","magatsudori","yuuyake","kyouya"].includes(portrait) ? "contain" : "cover"; } else { p.hidden = true; }
 }
 function updateStatus() {
   $("status").hidden = false;
