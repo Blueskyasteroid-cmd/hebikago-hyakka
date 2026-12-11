@@ -109,6 +109,7 @@ function newState() {
     affection: { "角目様": 0, "鈴鼠": 0, "白縫様": 0, "赤縄様": 0, "逢魔ヶ刻狂矢": 0,
       "佐伯トメ": 0, "源蔵じいさん": 0, "青山さん": 0, "ミオちゃん": 0, "榊原さん": 0, "田村さん": 0 },
     items: {}, flags: {}, chapter: 0, endings: [], log: [],
+    knowledge: {}, booksRead: [], pending: [],
     started: false
   };
 }
@@ -141,6 +142,11 @@ function normalizeState(d) {
   if (!Array.isArray(out.endings)) out.endings = [];
   out.endings = out.endings.filter(n => [1,2,3,4,5].includes(n));
   if (!Array.isArray(out.log)) out.log = [];
+  if (!out.knowledge || typeof out.knowledge !== "object" || Array.isArray(out.knowledge)) out.knowledge = {};
+  if (!Array.isArray(out.booksRead)) out.booksRead = [];
+  out.booksRead = out.booksRead.filter(x => typeof x === "string");
+  if (!Array.isArray(out.pending)) out.pending = [];
+  out.pending = out.pending.filter(x => x && typeof x === "object" && typeof x.type === "string");
   out.started = !!out.started;
   return out;
 }
@@ -171,13 +177,26 @@ const ITEM_INFO = {
   "月華": { img: "gekka",
     desc: "月夜の森で、月の光を集めて咲く花。花びらの先で小さな光が瞬いている。朝には消えてしまうため、村でも滅多に見られない。機構の管理者は、こういう珍しいものを好むという噂がある。" },
   "血潮の実": { img: "chishio",
-    desc: "角目様が持ってくる赤い木の実が、夕闇の中で熟しきったもの。透き通るほど赤く、触れるとほんのり温かい。食べると夕焼けの味が濃く広がり、身体の芯から力が湧く。ただし、少しだけ人間から遠ざかる気がする。" }
+    desc: "角目様が持ってくる赤い木の実が、夕闇の中で熟しきったもの。透き通るほど赤く、触れるとほんのり温かい。食べると夕焼けの味が濃く広がり、身体の芯から力が湧く。ただし、少しだけ人間から遠ざかる気がする。" },
+  "赤い木の実": { desc: "蛇籠村のあちこちで実る、夕焼け色の木の実。甘くて、少しだけ鉄の匂いがする。村人も怪異も好んで食べる、この村の味。",
+    use: { label: "食べる（体力回復）", stamina: 10, text: "赤い木の実を食べた。夕焼けの味がして、少し元気が出た。" } },
+  "山の木の実": { desc: "森で採れる素朴な木の実。酸味が強く、目が覚める。売店ではそこそこの値で買い取ってくれる。",
+    use: { label: "食べる（体力回復）", stamina: 8, text: "山の木の実を齧った。酸っぱくて、目が覚めた。" } },
+  "夕暮れ柿": { desc: "秋の夕暮れにだけ色づくという柿。実の表面に、夕日のような模様が浮かぶ。甘く、食べると懐かしい気持ちになる。",
+    use: { label: "食べる（体力回復・人間性回復）", stamina: 14, humanity: 2, text: "夕暮れ柿を食べた。甘くて、子供の頃の夕方を思い出した。人間らしい気持ちが戻ってくる。" } },
+  "青い実": { desc: "まだ熟していない青い実。そのままでは渋くて食べられないが、売店のトメさんは漬物にすると言う。怪異の中には、この渋さを好む者もいるらしい。" }
 };
 function showItem(name) {
   const info = ITEM_INFO[name];
   setScene("room", info.img);
   setBgmOverride(BGM_DEFAULT);
   const list = [];
+  if (info.use) list.push({ label: info.use.label, fn: () => {
+    item(name, -1);
+    if (info.use.stamina) S.stamina = clamp(S.stamina + info.use.stamina, 0, 100);
+    if (info.use.humanity) S.humanity = clamp(S.humanity + info.use.humanity, 0, 100);
+    seq([[null, info.use.text]], () => showRecord());
+  }});
   if (name === "眠り花") list.push({ label: "枕元に置いて眠る（体力回復）", fn: () => {
     item("眠り花", -1); S.stamina = clamp(S.stamina + 30, 0, 100);
     seq([[null, "眠り花を枕元に置いた。甘い香りに包まれて、深く眠った。夢の中で、誰かが子守唄を歌っていた。"]], () => showRecord());
@@ -200,7 +219,7 @@ function setScene(img, portrait) {
 }
 function updateStatus() {
   $("status").hidden = false;
-  $("st-day").textContent = `第${S.day}日　${PHASES[S.phase]}`;
+  $("st-day").textContent = `第${S.day}日　${seasonOf(S.day)}　${PHASES[S.phase]}`;
   $("st-money").textContent = `所持金 ${S.money.toLocaleString()}円`;
   $("st-stamina").style.width = clamp(S.stamina, 0, 100) + "%";
   $("st-humanity").style.width = clamp(S.humanity, 0, 100) + "%";
@@ -402,7 +421,10 @@ function howto() {
     [null, "毎日、朝・昼・夕刻・夜の四つの時間に自由に行動できる。朝は畑仕事、昼は森での採取や村の散策、夕方は住民との交流、夜は怪異の気配が濃くなる。"],
     [null, "怪異ごとに好感度があり、仲良くなると専用の会話や贈り物が解放される。人間性が低下するにつれて、今まで見えなかった怪異や建物が見えるようになる。"],
     [null, "物語は強制的に終わらない。エンディングを迎えずに、何百日でも村で暮らすことができる。進行は自動で記録され、「続きから」で再開できる。"],
-    [null, "転入のときに主人公の名前と、村での呼ばれ方を決められる。記録はこの端末に保存され、タイトルの「記録の管理」からJSONファイルとして書き出してバックアップしたり、読み込んで復元したりできる。名前の変更もそこからできる。"]
+    [null, "転入のときに主人公の名前と、村での呼ばれ方を決められる。記録はこの端末に保存され、タイトルの「記録の管理」からJSONファイルとして書き出してバックアップしたり、読み込んで復元したりできる。名前の変更もそこからできる。"],
+    [null, "「行く場所を選ぶ」で自宅・村の通り・売店・機構・祠・森・禍津鳥の巣の湖などへ移動でき、場所ごとにできる行動が変わる。森や村では実の採取ができ、季節や場所で採れる実が変わる。採れた実は食べたり、売店で売ったりできる。"],
+    [null, "自宅の本棚や機構の資料室では本が読める。記録や言い伝え、怪異図鑑を読むと知識が増え、採取や会話、危険な場所での振る舞いが変わることがある。"],
+    [null, "禍津鳥は災いを運ぶ恐ろしい存在である。巣のある湖や羽根には、軽い気持ちで近づかないこと。"]
   ], title);
 }
 function prologue() {
@@ -504,6 +526,7 @@ function chapter6() {
   ], () => choices([
     { label: "この村に留まる", fn: () => ending(totalAff() >= 120 ? 5 : 1) },
     { label: "人間の世界へ帰る方法を探す", fn: () => ending(2) },
+    ...((S.flags.festivalHelp || know("kagura")) ? [{ label: "供物を捧げて神楽を支え、村に留まる", fn: () => ending(totalAff() >= 100 ? 5 : 1) }] : []),
     { label: "まだ決められない ― 暮らしを続ける", fn: () => { S.flags.festivalDeferred = true; seq([[null, "神楽の鈴の音が、夕闇に溶けていく。決断は、また来年に持ち越された。"]], () => advance()); } }
   ]));
 }
@@ -518,7 +541,8 @@ S.phase = 0; S.day++;
 S.stamina = clamp(S.stamina + 45, 0, 100);
 save();
 setScene("room"); S.place = "自宅"; updateStatus();
-seq([[null, `第${S.day}日の朝。障子の向こうで、誰かが挨拶をする声がした。人間かどうかは、もう気にしない。`]], daily);
+const pendingTexts = processPending(); save();
+seq([[null, `第${S.day}日の朝。障子の向こうで、誰かが挨拶をする声がした。人間かどうかは、もう気にしない。`], ...pendingTexts], daily);
 return;
 }
 save(); daily();
@@ -537,6 +561,8 @@ $("title-box").hidden = true;
 updateStatus(); save();
 const gate = chapterGate();
 if (gate) { gate(); return;}
+const inter = interludeGate();
+if (inter) { inter(); return;}
 const scenes = [
 ["room", "自宅", "朝の光が障子を透かす。畑の土の匂いと、どこかで鈴の音がする。"],
 [S.humanity <= 70? "forest_mist": "forest_sun", "森", "昼の森は静かだ。木漏れ日の向こうで、何かがこちらを見ている気がする。"],
@@ -545,13 +571,21 @@ const scenes = [
 ];
 const [img, place, desc] = scenes[S.phase];
 S.place = place; updateStatus(); setScene(img);
-say(null, `第${S.day}日　${PHASES[S.phase]}。${desc}`, () => {
+say(null, `第${S.day}日　${seasonOf(S.day)}　${PHASES[S.phase]}。${desc}`, () => choices(dailyChoices()));
+}
+function dailyChoices() {
 const list = [];
 if (S.phase === 0) {
 list.push({ label: "畑仕事をする", fn: () => actFarm()});
 list.push({ label: "朝の挨拶回りをする", fn: () => actGreet()});
+list.push({ label: "実の採取をする", fn: () => gatherMenu()});
+if (hasItem("源蔵じいさんの種") && !S.flags.seedPlanted) list.push({ label: "源蔵じいさんの種を蒔く", fn: () => {
+  item("源蔵じいさんの種", -1); S.flags.seedPlanted = true; schedule(3, "harvest"); S.stamina -= 8;
+  seq([[null, "畑の隅に、源蔵じいさんの種を蒔いた。夕暮れ色の花が咲くという。実るのが楽しみだ。"]], advance);
+}});
 } else if (S.phase === 1) {
 list.push({ label: "森で採取する", fn: () => actGather()});
+list.push({ label: "実の採取をする", fn: () => gatherMenu()});
 list.push({ label: "村を散策する", fn: () => actWalk()});
 list.push({ label: "禍津鳥の巣のある湖へ行く", fn: () => actNest()});
 if (S.humanity <= 70) list.push({ label: "蛇籠村深部へ行く", fn: () => actDeep()});
@@ -565,10 +599,11 @@ list.push({ label: "赤縄様の祠へ行く", fn: () => actShrine()});
 list.push({ label: "夜の来客を待つ", fn: () => nightEvent()});
 list.push({ label: "屋根裏の鈴鼠に話しかける", fn: () => actSuzunezumi()});
 }
+list.push({ label: "行く場所を選ぶ", fn: () => travelMenu()});
+list.push({ label: "本を読む", fn: () => readBookMenu("home", () => choices(dailyChoices())) });
 list.push({ label: "家で休む", fn: () => { S.stamina = clamp(S.stamina + 18, 0, 100); setScene("room"); seq([[null, "座布団に座り、温かいお茶を飲んだ。彼岸花の灯りが、静かに揺れている。"]], advance);}});
 list.push({ label: "記録を見る（好感度・持ち物）", fn: () => showRecord()});
-choices(list);
-});
+return list;
 }
 function showRecord() {
 setBgmOverride(BGM_DEFAULT);
@@ -583,7 +618,8 @@ seq([
 [null, `名前「${S.playerName}」／村での呼ばれ方「${S.nickname}」`],
 [null, `第${S.day}日 ${PHASES[S.phase]}／所持金 ${S.money.toLocaleString()}円／体力 ${S.stamina}／人間性 ${S.humanity}`],
 [null, `${affText}`],
-[null, `${itemText}\n${endText}`]
+[null, `${itemText}\n${endText}`],
+[null, `季節：${seasonOf(S.day)}／読んだ本：${S.booksRead.length}冊${know("magatsu") ? "／禍津鳥の警告を知っている" : ""}${know("fruit") ? "／実の目利きができる" : ""}`]
 ], () => choices(recordChoices));
 }
 function actFarm() {
@@ -615,13 +651,19 @@ seq([[null, "村を回って挨拶をした。人間の住民にも、人間以�
 }
 function actGather() {
 S.stamina -= 10; setScene(S.humanity <= 70? "forest_mist": "forest_sun");
-if (Math.random() < 0.25) { item("徒花", 1); setScene(S.humanity <= 70? "forest_mist": "forest_sun", "adabana");
-  seq([[null, "森の奥で、夕暮れ色の花が咲いていた。咲いても実を結ばない、徒花だ。"],
-       [null, "花びらは散る気配もなく、静かにこちらを見ている。を摘んだ。"]], advance); return; }
-const finds = ["珍しい木の実", "赤い木の実", "白い絹糸", "山の幸"];
-const f = rand(finds); item(f, 1);
-if (Math.random() < 0.4) { rand(DAILY_EVENTS.filter(e => e.when === "forest")).fn(); return;}
-seq([[null, `森で${f}を見つけた。霧の向こうで、鳥居の影が見えた気がした。`]], advance);
+say(null, "森で何を探そうか。", () => choices([
+{ label: "実の採取をする", fn: () => { S.stamina += 10; gatherMenu(); } },
+{ label: "花や珍しいものを探す", fn: () => {
+  if (Math.random() < 0.25 + (know("fruit") ? 0.1 : 0)) { item("徒花", 1); setScene(S.humanity <= 70? "forest_mist": "forest_sun", "adabana");
+    seq([[null, "森の奥で、夕暮れ色の花が咲いていた。咲いても実を結ばない、徒花だ。"],
+         [null, "花びらは散る気配もなく、静かにこちらを見ている。を摘んだ。"]], advance); return; }
+  const finds = ["珍しい木の実", "赤い木の実", "白い絹糸", "山の幸"];
+  const f = rand(finds); item(f, 1);
+  if (Math.random() < 0.4) { rand(DAILY_EVENTS.filter(e => e.when === "forest")).fn(); return;}
+  seq([[null, `森で${f}を見つけた。霧の向こうで、鳥居の影が見えた気がした。`]], advance);
+} },
+{ label: "やめておく", fn: () => { S.stamina += 10; choices(dailyChoices()); } }
+]));
 }
 function actWalk() {
 setScene("entrance");
@@ -672,6 +714,11 @@ say(null, "玄関先に、赤い着物の女性が立っている。角目様だ
 if (hasItem("赤い木の実")) { item("赤い木の実", -1); aff("角目様", 8); seq([["角目様", "「私に、ですか。……嬉しいです。大切にいただきます」"]], advance);}
 else seq([[null, "渡せるものがなかった。角目様は微笑んで、赤い木の実を分けてくれた。"]], () => { item("赤い木の実", 1); advance();});
 }},
+...(know("zukan") ? [{ label: "図鑑で読んだ話をする", fn: () => { aff("角目様", 7);
+  seq([["角目様", "「怪異図鑑を、読んでくださったのですね。……私のことも、書いてありましたか。少し、恥ずかしいです」"]], advance); }}] : []),
+...(hasItem("血潮の実") ? [{ label: "血潮の実を一緒に食べる", fn: () => { item("血潮の実", -1); aff("角目様", 12); S.humanity -= 3; schedule(2, "kakumeVisit");
+  seq([[null, "血潮の実を半分に分けて、二人で食べた。夕焼けの味が、口いっぱいに広がる。"],
+       ["角目様", "「……同じものを食べると、同じ夕暮れを見られる気がしますね」"]], advance); }}] : []),
 { label: "家の中に戻る", fn: () => advance()}
 ]));
 }
@@ -687,6 +734,16 @@ meetNeighbor(NEIGHBORS[0], () => {
             () => { S.stamina = clamp(S.stamina + 12, 0, 100); advance(); });
       } },
     { label: "村の噂話を聞く", fn: () => { aff("佐伯トメ", 4); seq([rand(NEIGHBORS[0].lines)], advance); } },
+    ...(["山の木の実", "青い実", "夕暮れ柿", "赤い木の実"].some(n => hasItem(n)) ? [{ label: "採れた実を売る", fn: () => {
+        const prices = { "山の木の実": 120, "青い実": 80, "夕暮れ柿": 300, "赤い木の実": 150 };
+        let total = 0; const sold = [];
+        for (const n of Object.keys(prices)) {
+          const c = S.items[n] || 0;
+          if (c > 0) { total += prices[n] * c; sold.push(`${n}×${c}`); item(n, -c); }
+        }
+        S.money += total; aff("佐伯トメ", 3);
+        seq([["佐伯トメ", `「${sold.join("、")}だね。合わせて${total}円で買い取るよ。青い実は漬物にすると美味いんだ」`]], advance);
+      } }] : []),
     { label: "帰る", fn: () => advance() }
   ]));
 });
@@ -695,16 +752,32 @@ function actNest() {
 setScene("magatsudori_nest", Math.random() < 0.5 ? "magatsudori" : null);
 S.place = "禍津鳥の巣のある湖"; updateStatus();
 seq([
-[null, "真紅の空を映す湖のほとり。小さな祠の向こうに、禍津鳥の巣があるという。"],
-[null, "水面は夕焼け色に染まり、時折、赤い羽根が風に舞って落ちてくる。"]
+[null, "真紅の空を映す湖のほとり。小さな祠の向こうに、禍津鳥の巣がある。"],
+[null, "禍津鳥は災いを運ぶ鳥。村人は誰も近づかない。その羽根は不吉の前触れであり、巣に近づく者は災いを家に持ち帰るという。"],
+[null, "水面は夕焼け色に染まり、時折、赤い羽根が風に舞って落ちてくる。空気が、張り詰めている。"]
 ], () => choices([
 { label: "落ちている羽根を探す", fn: () => {
-    if (Math.random() < 0.6) { item("禍津鳥の羽根", 1);
-      seq([[null, "真紅の羽根を見つけた。触れるとほんのり温かい。を拾った。"]], advance); }
-    else seq([[null, "今日は羽根は見つからなかった。湖面に、自分の影だけが長く伸びている。"]], advance);
+    const danger = know("magatsu") ? 0.2 : 0.45;
+    if (Math.random() < danger) {
+      S.stamina -= 15; S.humanity -= 5; item("禍津鳥の羽根", 1);
+      setScene("magatsudori_nest", "magatsudori");
+      seq([[null, "羽根に手を伸ばした瞬間、真紅の翼が空を覆った。禍津鳥の叫びが湖面を震わせ、災いの風が吹き荒れる。"],
+           [null, "羽根を掴んで逃げ帰った。けれど、その不吉さは手に残っている。"]], advance);
+    } else if (Math.random() < 0.7) { item("禍津鳥の羽根", 1);
+      seq([[null, "真紅の羽根を見つけた。触れるとほんのり温かい。……不吉な温かさだ。を拾った。"]], advance); }
+    else seq([[null, "今日は羽根は見つからなかった。湖面に、自分の影だけが長く伸びている。早く帰ろう。"]], advance);
+  } },
+{ label: "巣に近づいてみる", fn: () => {
+    S.stamina -= 20; S.humanity -= 6;
+    setScene("magatsudori_nest", "magatsudori");
+    if (Math.random() < 0.5) { item("血潮の実", 1);
+      seq([[null, "巣に近づくと、真紅の翼が大きく広がった。禍津鳥が、災いそのものの姿でこちらを見下ろしている。"],
+           [null, "命からがら逃げ帰った。足元に血潮の実が転がっていたが、二度と近づくまい。"]], advance); }
+    else seq([[null, "巣に近づくと、真紅の翼が大きく広がった。禍津鳥の叫びに、身体の芯まで震えた。"],
+              [null, "何も得られず、ただ恐ろしさだけを持ち帰った。禍津鳥は、恐ろしい存在だ。"]], advance);
   } },
 { label: "祠に手を合わせる", fn: () => { S.humanity -= 1;
-    seq([[null, "手を合わせると、遠くで鳥の声がした。巣の主が見ているのかもしれない。"]], advance); } },
+    seq([[null, "手を合わせると、遠くで鳥の声がした。巣の主が見ている。災いが、少しだけ遠のいた気がした。"]], advance); } },
 { label: "帰る", fn: () => advance() }
 ]));
 }
@@ -715,13 +788,16 @@ seq([
 ["逢魔ヶ刻狂矢", "「注意事項は守っていただけておりますか。……日没後、背後から名前を呼ばれても、振り返ってはいけませんよ」"],
 [null, "機構の看板と狐の石像が、夕闇の中で静かにこちらを見ている。"]
 ], () => {
-  if (!hasItem("月華")) { advance(); return; }
-  choices([
-    { label: "月華を渡す", fn: () => { item("月華", -1); aff("逢魔ヶ刻狂矢", 10); setScene("institution", "gekka");
+  const list = [];
+  if (hasItem("月華")) list.push({ label: "月華を渡す", fn: () => { item("月華", -1); aff("逢魔ヶ刻狂矢", 10); setScene("institution", "gekka");
       seq([["逢魔ヶ刻狂矢", "「月華……。朝には消えてしまう花を、よくぞ摘んでこられましたね。ありがたく、記録に残させていただきます」"],
-           [null, "狂矢は花を両手で受け取り、紫のアイシャドウの目を細めて微笑んだ。"]], advance); } },
-    { label: "帰る", fn: advance }
-  ]);
+           [null, "狂矢は花を両手で受け取り、紫のアイシャドウの目を細めて微笑んだ。"]], advance); } });
+  if (hasItem("禍津鳥の羽根") || know("magatsu")) list.push({ label: "禍津鳥について尋ねる", fn: () => { aff("逢魔ヶ刻狂矢", 5);
+      seq([["逢魔ヶ刻狂矢", "「禍津鳥は災いを運ぶ鳥です。巣のある湖には、決して近づかないでください。羽根を拾うのも、本来は避けるべきことです」"],
+           ["逢魔ヶ刻狂矢", "「……それでも近づくなら、祠に手を合わせ、帰り道を振り返らないこと。記録にも、そうあります」"]], advance); } });
+  list.push({ label: "資料室で本を読む", fn: () => readBookMenu("institution", () => placeMenu("institution")) });
+  list.push({ label: "帰る", fn: advance });
+  choices(list);
 });
 }
 function actShrine() {
@@ -734,6 +810,8 @@ choices([
   seq([[null, "死花を祠に供えた。赤い縄が、そっと花を絡め取る。"],
        [null, "忘れたい記憶が、ほんの少しだけ遠のいた気がした。"]], advance);
 }}] : []),
+...(know("zukan") ? [{ label: "赤い縄の結び目を読む", fn: () => { aff("赤縄様", 6); S.humanity -= 2;
+  seq([[null, "図鑑で読んだとおり、縄の結び目を辿った。誰かの忘れたい記憶が、静かに結ばれている。田村さんのことも、思い出した。"]], advance); }}] : []),
 { label: "過去の記憶をすべて奉納する", fn: () => ending(4)},
 { label: "引き返す", fn: () => advance()}
 ]);
@@ -769,6 +847,362 @@ seq([[null, "静かな夜だった。遠くで神楽鈴の音がして、すぐ�
 [null, "見覚えのない供物が玄関先に置かれていた。注意事項どおり、翌朝まで放置することにした。"]], advance);
 }
 
+/* ---------- 季節・知識・後日への影響 ---------- */
+const SEASONS = ["春", "夏", "秋", "冬"];
+function seasonOf(day) { return SEASONS[Math.floor(((day || 1) - 1) / 15) % 4]; }
+function know(k) { return !!(S.knowledge && S.knowledge[k]); }
+function learn(k) { if (!S.knowledge) S.knowledge = {}; S.knowledge[k] = true; }
+function schedule(daysLater, type) {
+  if (!Array.isArray(S.pending)) S.pending = [];
+  S.pending.push({ day: S.day + daysLater, type });
+}
+function processPending() {
+  // 朝に、過去の選択の結果が届く（後日への影響）
+  const texts = [];
+  if (!Array.isArray(S.pending)) S.pending = [];
+  const due = S.pending.filter(x => x.day <= S.day);
+  S.pending = S.pending.filter(x => x.day > S.day);
+  for (const ev of due) {
+    if (ev.type === "harvest") {
+      item("夕暮れ柿", 2); item("赤い木の実", 2);
+      texts.push([null, "畑の隅に蒔いた源蔵じいさんの種が実っていた。夕暮れ色の実が、朝露に濡れて光っている。夕暮れ柿と赤い木の実を収穫した。"]);
+    } else if (ev.type === "letterReply") {
+      S.money += 1000; S.humanity = clamp(S.humanity + 3, 0, 100);
+      texts.push([null, "青山さんが都会からの返事を届けてくれた。懐かしい字と、少しのお金が同封されていた。人間の世界との繋がりが、まだ細く残っている。"]);
+    } else if (ev.type === "suzuReturn") {
+      item("眠り花", 1);
+      texts.push([null, "枕元に眠り花が置かれていた。屋根裏で、ちりん、と鈴が鳴る。鈴鼠のお礼らしい。"]);
+    } else if (ev.type === "kakumeVisit") {
+      aff("角目様", 6); item("血潮の実", 1);
+      texts.push([null, "玄関先に血潮の実が置かれていた。角目様の置き手紙が添えられている。「先日はありがとうございました」"]);
+    } else if (ev.type === "saltConsequence") {
+      S.humanity -= 5;
+      texts.push([null, "崩れたままの赤い盛り塩の向こうから、昨夜、何かが家を覗いていた気がする。障子に、細長い影の跡が残っていた。"]);
+    } else if (ev.type === "tomeThanks") {
+      item("赤い木の実", 2); aff("佐伯トメ", 4);
+      texts.push([null, "売店のトメさんが、赤い木の実を分けてくれた。「この間のお礼だよ、{nick}」"]);
+    }
+  }
+  return texts;
+}
+
+/* ---------- 本（読み物） ---------- */
+const BOOKS = [
+{ id: "record", title: "怪異管理記録 抄", where: "institution", knowledge: "record",
+  pages: [
+    [null, "宗教法人旧人類慰霊機構の記録の一部。行政文書のような冷静な文体で、村の怪異との付き合い方が記されている。"],
+    [null, "「人間以外の住民にも、可能な限り挨拶をすること。挨拶は結界であり、礼儀であり、生存戦略である」"],
+    [null, "「供物は翌朝まで放置すること。受け取る側の都合を、人間が勝手に決めてはならない」"],
+    [null, "読み終えると、村の決まりの意味が少し分かった気がした。"]
+  ] },
+{ id: "legend", title: "蛇籠村の言い伝え集", where: "home", knowledge: "legend",
+  pages: [
+    [null, "村に伝わる言い伝えを集めた古い本。表紙は色褪せ、ページの端が赤く染まっている。"],
+    [null, "「夕暮れが終わらない日は、夕闇が村を数え直している日である。外に出る者は、数え間違えられる」"],
+    [null, "「北東の赤い盛り塩は、村と禁足地の境。崩れたら、すぐに直すか機構へ知らせること」"],
+    [null, "言い伝えは、ただの迷信ではなさそうだ。"]
+  ] },
+{ id: "zukan", title: "怪異図鑑 ― 隣人たち ―", where: "home", knowledge: "zukan",
+  pages: [
+    [null, "角目様：両目から真紅の角が伸びる女性。お隣に住む。赤い木の実を好み、結ばれなかった願い＝徒花を贈られると喜ぶという。"],
+    [null, "鈴鼠：尻尾に神楽鈴をつけた小さな鼠。盗み癖があるが、仲良くなると失くした物や眠り花を持ってくる。"],
+    [null, "白縫様：顔を白い糸で覆う女性。雨の日に衣服を繕う。縫い目の数は数えないのが礼儀。"],
+    [null, "赤縄様：忘れたい記憶を奉納できる祠の主。死花を供えると、記憶が少し遠のくという。"]
+  ] },
+{ id: "magatsu", title: "禍津鳥に関する警告記録", where: "institution", knowledge: "magatsu",
+  pages: [
+    [null, "機構の警告記録。冒頭に赤字で「禍津鳥に近づくな」とある。"],
+    [null, "「禍津鳥は災いを運ぶ鳥である。その羽根は不吉の前触れであり、巣のある湖は村人ですら近づかない。羽根を拾う者は、災いを家に持ち帰る」"],
+    [null, "「巣に近づきすぎれば、真紅の翼に襲われる。生きて帰れても、人間性の一部を湖に置いてくることになる」"],
+    [null, "「ただし、羽根を拾う前に祠へ手を合わせ、帰り道を振り返らなければ、災いは薄れるという」"],
+    [null, "……禍津鳥は、恐ろしい存在だ。軽い気持ちで湖へ行ってはいけない。"]
+  ] },
+{ id: "yuuyake", title: "夕焼鴉の都市伝説集", where: "home", knowledge: "yuuyake",
+  pages: [
+    [null, "夕焼鴉に関する噂話を集めた本。ただし、これは都市伝説であり、機構の公式記録には夕焼鴉は存在しない。"],
+    [null, "「夕暮れが終わらない日に、赤く発光する鴉が村を見つめているという。見た者は、村の外へ出られなくなるらしい」"],
+    [null, "「夕闇神楽の日に姿を現すとも言われるが、確かな記録はない。言い伝えと事実は、分けて考えるべきである」"],
+    [null, "都市伝説として読む分には、興味深い本だった。"]
+  ] },
+{ id: "fruit", title: "果実と花の手帖", where: "home", knowledge: "fruit",
+  pages: [
+    [null, "村の実と花について書かれた手帖。採取のコツが細かく記されている。"],
+    [null, "「実の採取は、熟したものだけを選ぶこと。青い実は漬物に、山の木の実は売店で売れる。秋には夕暮れ柿が色づく」"],
+    [null, "「血潮の実は、赤い木の実が夕闇で熟しきったもの。人間性が薄れた者や、角目様に好かれた者の前に現れやすい」"],
+    [null, "採取の目利きが、少し上達した気がする。"]
+  ] },
+{ id: "kagura", title: "夕闇神楽の手引き", where: "institution", knowledge: "kagura",
+  cond: () => S.chapter >= 4 || S.affection["榊原さん"] >= 20 || S.day >= 12,
+  pages: [
+    [null, "年に一度の夕闇神楽についての手引き。供物の採取と、神楽の作法が記されている。"],
+    [null, "「神楽の日、空は真紅に染まる。供物を捧げ、鈴の音に合わせて祈る者は、村に受け入れられる」"],
+    [null, "「村に留まるか帰るかは、本人の決断である。ただし、供物を捧げた者の決断は、怪異たちにも重く受け止められる」"],
+    [null, "神楽の日が近づいたら、思い出そう。"]
+  ] }
+];
+function readBookMenu(where, back) {
+  const list = BOOKS.filter(b => b.where === where && (!b.cond || b.cond()));
+  const titleText = where === "institution"
+    ? "機構の資料室。記録や手引きが、整然と並んでいる。管理者の許可のもと、読むことができる。"
+    : "自宅の本棚。村で手に入れた本や、言い伝えの本が並んでいる。";
+  say(null, titleText, () => {
+    const choicesList = list.map(b => ({
+      label: `『${b.title}』を読む${S.booksRead.includes(b.id) ? "（既読）" : ""}`,
+      fn: () => readBook(b, back)
+    }));
+    choicesList.push({ label: "戻る", fn: back });
+    choices(choicesList);
+  });
+}
+function readBook(book, back) {
+  const first = !S.booksRead.includes(book.id);
+  if (first) { S.booksRead.push(book.id); learn(book.knowledge); }
+  const steps = [[null, `『${book.title}』を開いた。`], ...book.pages];
+  if (!first) steps.push([null, "読み返してみると、前とは違うところが目に留まった。"]);
+  seq(steps, () => {
+    save();
+    if (first) advance(); else if (back) back(); else choices(dailyChoices());
+  });
+}
+
+/* ---------- 実の採取 ---------- */
+function gatherMenu() {
+  setScene(S.humanity <= 70 ? "forest_mist" : "forest_sun");
+  S.place = "森"; updateStatus();
+  say(null, `${seasonOf(S.day)}の森。実の成る木々が、夕暮れ色の光を受けている。どこで採取しようか。`, () => choices([
+    { label: "村外れの果樹で実を採る", fn: () => actGatherFruit("villageTree") },
+    { label: "森の奥で実と花を探す", fn: () => actGatherFruit("deepForest") },
+    { label: "畑の隅の木で実を採る", fn: () => actGatherFruit("fieldTree") },
+    { label: "湖畔の木で実を採る（禍津鳥の気配）", fn: () => actGatherFruit("lakeside") },
+    { label: "やめておく", fn: () => choices(dailyChoices()) }
+  ]));
+}
+function actGatherFruit(spot) {
+  S.stamina -= 10;
+  const season = seasonOf(S.day);
+  const skill = know("fruit") ? 0.2 : 0;
+  if (spot === "lakeside") {
+    // 禍津鳥の巣に近い湖畔。実は豊かだが、恐ろしい存在の気配がある
+    setScene("magatsudori_nest");
+    seq([[null, "湖畔の木には、真紅の実が鈴なりになっている。けれど空気が張り詰めている。禍津鳥の巣が、すぐそこにあるのだ。"],
+         [null, "村人は誰も、ここでは実を採らない。災いを家に持ち帰るからだという。"]], () => choices([
+      { label: "それでも実を採る", fn: () => {
+          const danger = know("magatsu") ? 0.25 : 0.5;
+          if (Math.random() < danger) {
+            S.stamina -= 18; S.humanity -= 5; item("血潮の実", 1);
+            setScene("magatsudori_nest", "magatsudori");
+            seq([[null, "枝に手を伸ばした瞬間、真紅の翼が空を覆った。禍津鳥だ。災いを運ぶ鳥の叫びが、湖面を震わせる。"],
+                 [null, "命からがら逃げ帰った。手の中には、血潮の実が一つ。……代償は、小さくなかった。"]], advance);
+          } else {
+            item("血潮の実", 1); item("赤い木の実", 2);
+            seq([[null, "息を殺して実を採った。血潮の実と赤い木の実を手に入れた。背後で、羽ばたきの音が遠ざかっていく。"]], advance);
+          }
+        } },
+      { label: "祠に手を合わせてから採る", fn: () => {
+          if (know("magatsu")) {
+            item("赤い木の実", 2);
+            seq([[null, "警告記録のとおり、祠に手を合わせ、帰り道を振り返らずに実を採った。災いは、薄れたようだ。赤い木の実を手に入れた。"]], advance);
+          } else {
+            S.humanity -= 3; item("赤い木の実", 1);
+            seq([[null, "手を合わせて実を採ったが、遠くで鳥の声がした。不吉な気配が、背中に張り付いている。"]], advance);
+          }
+        } },
+      { label: "引き返す", fn: () => seq([[null, "禍津鳥の気配に圧されて、引き返した。賢明な判断だったと思う。"]], advance) }
+    ]));
+    return;
+  }
+  say(null, "どの実を狙おうか。", () => choices([
+    { label: "高い枝の熟した実を採る", fn: () => {
+        if (Math.random() < 0.3 - skill) {
+          S.stamina -= 8;
+          seq([[null, "枝から足を滑らせて、尻餅をついた。実は採れなかった。森のどこかで、鈴の音が笑った気がした。"]], advance);
+        } else {
+          const got = season === "秋" ? "夕暮れ柿" : "赤い木の実";
+          item(got, 2);
+          seq([[null, `高い枝の${got}を採った。よく熟れていて、夕日の匂いがする。`]], advance);
+        }
+      } },
+    { label: "落ちた実を拾う", fn: () => {
+        const got = Math.random() < 0.5 ? "山の木の実" : "赤い木の実";
+        item(got, 1);
+        if (Math.random() < 0.3) item("青い実", 1);
+        seq([[null, `落ちた${got}を拾った。傷はあるが、食べられそうだ。`]], advance);
+      } },
+    { label: "青い実も含めてたくさん採る", fn: () => {
+        item("青い実", 2); item("山の木の実", 1);
+        seq([[null, "青い実と山の木の実をたくさん採った。青い実は渋いが、売店では漬物用に買い取ってくれるという。"]], advance);
+      } },
+    ...(spot === "deepForest" ? [{ label: "花も探す", fn: () => {
+        if (Math.random() < 0.35 + skill) { item("徒花", 1); setScene(S.humanity <= 70 ? "forest_mist" : "forest_sun", "adabana");
+          seq([[null, "森の奥で、夕暮れ色の花が咲いていた。咲いても実を結ばない、徒花だ。を摘んだ。"]], advance); }
+        else if ((S.humanity <= 60 || S.affection["角目様"] >= 40) && Math.random() < 0.4) { item("血潮の実", 1); setScene(S.humanity <= 70 ? "forest_mist" : "forest_sun", "chishio");
+          seq([[null, "夕闇の中で、透き通るほど赤い実が光っていた。血潮の実だ。触れると、ほんのり温かい。"]], advance); }
+        else seq([[null, "花は見つからなかった。霧の向こうで、鳥居の影が見えた気がした。"]], advance);
+      } }] : []),
+    ...(S.affection["鈴鼠"] >= 25 ? [{ label: "鈴鼠に手伝ってもらう", fn: () => {
+        aff("鈴鼠", 4); item("山の木の実", 2);
+        seq([[null, "屋根裏の鈴鼠が、枝の上を駆け回って実を落としてくれた。ちりん、ちりん、と得意げに鈴が鳴る。"]], advance);
+      } }] : [])
+  ]));
+}
+
+/* ---------- 行く場所を選ぶ ---------- */
+const PLACES = [
+{ id: "home", label: "自宅", scene: "room", place: "自宅",
+  desc: "自宅。彼岸花の灯りと、屋根裏の鈴の音。本棚には村の本が並んでいる。",
+  actions: () => [
+    { label: "本を読む", fn: () => readBookMenu("home", () => placeMenu("home")) },
+    { label: "家で休む", fn: () => { S.stamina = clamp(S.stamina + 18, 0, 100); seq([[null, "座布団に座り、温かいお茶を飲んだ。彼岸花の灯りが、静かに揺れている。"]], advance); } },
+    ...(S.phase === 3 ? [{ label: "屋根裏の鈴鼠に話しかける", fn: actSuzunezumi }] : [])
+  ] },
+{ id: "street", label: "村の通り", scene: "entrance", place: "村の通り",
+  desc: "村の通り。石畳に彼岸花が咲き、人間も人ならざる者も行き交っている。",
+  actions: () => [
+    { label: "村を散策する", fn: actWalk },
+    { label: "朝の挨拶回りをする", fn: actGreet },
+    { label: "角目様を訪ねる", fn: actKakume }
+  ] },
+{ id: "shop", label: "村営売店", scene: "entrance", place: "村営売店",
+  desc: "村営売店。トメさんの笑い声と、赤い木の実の瓶詰めの匂いがする。",
+  actions: () => [{ label: "店に入る", fn: actShop }] },
+{ id: "institution", label: "宗教法人旧人類慰霊機構", scene: "institution", place: "宗教法人旧人類慰霊機構",
+  desc: "宗教法人旧人類慰霊機構。看板と狐の石像が、静かにこちらを見ている。",
+  actions: () => [
+    { label: "機構を訪ねる", fn: actInstitution },
+    { label: "資料室で本を読む", fn: () => readBookMenu("institution", () => placeMenu("institution")) }
+  ] },
+{ id: "shrine", label: "赤縄様の祠", scene: "entrance", place: "赤縄様の祠",
+  desc: "赤縄様の祠。忘れたい記憶を奉納できるという。赤い縄が幾重にも結ばれている。",
+  actions: () => [{ label: "祠へ行く", fn: actShrine }] },
+{ id: "forest", label: "森", scene: null, place: "森",
+  desc: "森。木漏れ日と霧と、実の成る木々。怪異の気配も濃い。",
+  actions: () => [
+    { label: "実の採取をする", fn: gatherMenu },
+    { label: "森で採取する", fn: actGather }
+  ] },
+{ id: "nest", label: "禍津鳥の巣のある湖", scene: "magatsudori_nest", place: "禍津鳥の巣のある湖",
+  desc: "真紅の空を映す湖。禍津鳥の巣がある。村人は近づかない、恐ろしい場所だ。",
+  actions: () => [{ label: "湖へ行く", fn: actNest }] },
+{ id: "deep", label: "蛇籠村深部", scene: "deep", place: "蛇籠村深部",
+  cond: () => S.humanity <= 70,
+  desc: "地図にない集落。怪異たちが商店を営み、洗濯物を干している。",
+  actions: () => [{ label: "深部を歩く", fn: actDeep }] },
+{ id: "forbidden", label: "禁足地", scene: "forbidden", place: "禁足地",
+  cond: () => S.humanity <= 55,
+  desc: "禁足地。真紅の夕日が差し、夕暮れが終わらない。入ってはいけない場所だ。",
+  actions: () => [{ label: "禁足地の様子を見る", fn: actForbidden }] }
+];
+function placeScene(pl) {
+  if (pl.id === "forest") return S.phase === 3 ? "forest" : (S.humanity <= 70 ? "forest_mist" : "forest_sun");
+  return pl.scene;
+}
+function travelMenu() {
+  say(null, "どこへ行こうか。", () => {
+    const list = PLACES.filter(pl => !pl.cond || pl.cond())
+      .map(pl => ({ label: pl.label, fn: () => placeMenu(pl.id) }));
+    list.push({ label: "やめておく", fn: () => choices(dailyChoices()) });
+    choices(list);
+  });
+}
+function placeMenu(id) {
+  const pl = PLACES.find(x => x.id === id);
+  if (!pl) { choices(dailyChoices()); return; }
+  S.place = pl.place; updateStatus();
+  setScene(placeScene(pl), id === "institution" ? "kyouya" : null);
+  say(null, pl.desc, () => {
+    const list = pl.actions();
+    list.push({ label: "他の場所へ行く", fn: travelMenu });
+    list.push({ label: "戻る", fn: () => choices(dailyChoices()) });
+    choices(list);
+  });
+}
+
+/* ---------- 章の合間の出来事（伏線・分岐・関係の変化） ---------- */
+const INTERLUDES = [
+{ id: "salt", cond: () => S.day >= 3 && S.phase === 2,
+  fn: () => { setScene("entrance"); S.place = "村の北東"; updateStatus();
+    seq([[null, "村の北東を通りかかると、赤い盛り塩が崩れているのを見つけた。注意事項の紙にあった、あの盛り塩だ。"],
+         [null, "崩れた塩の向こう側から、冷たい風が吹いてくる。"]], () => choices([
+      { label: "自分で直す", fn: () => { S.flags.saltFixed = true; aff("榊原さん", 8);
+          seq([[null, "見よう見まねで盛り塩を直した。翌日、榊原さんからお礼の手紙が届いた。「結界を守ってくださって、ありがとうございます」"]], advance); } },
+      { label: "機構に知らせる", fn: () => { S.flags.saltReported = true; aff("逢魔ヶ刻狂矢", 8);
+          seq([["逢魔ヶ刻狂矢", "「ご報告ありがとうございます。すぐに対処いたします。……{name}様は、よく村を見ておられますね」"]], advance); } },
+      { label: "見なかったことにする", fn: () => { S.flags.saltLeft = true; schedule(1, "saltConsequence");
+          seq([[null, "見なかったことにして、足早に通り過ぎた。背後で、塩が崩れる音がした気がした。"]], advance); } }
+    ])); } },
+{ id: "letter", cond: () => S.day >= 6 && S.phase === 0,
+  fn: () => { setScene("entrance");
+    seq([[null, "青山さんが手紙を届けてくれた。都会の知人からの、久しぶりの便りだ。"],
+         ["青山さん", "「{nick}宛ですよ。……返事を書くなら、預かります」"]], () => choices([
+      { label: "返事を書く", fn: () => { S.flags.letterReplied = true; schedule(3, "letterReply"); aff("青山さん", 5);
+          seq([[null, "村の暮らしのことを、少しだけ書いた。怪異のことは、書かなかった。"]], advance); } },
+      { label: "書かない", fn: () => { S.humanity -= 3;
+          seq([[null, "手紙をしまい込んだ。人間の世界が、少し遠くなった気がした。"]], advance); } }
+    ])); } },
+{ id: "tomeKakume", cond: () => S.day >= 8 && S.phase === 2 && S.affection["佐伯トメ"] >= 20 && S.affection["角目様"] >= 20,
+  fn: () => { setScene("entrance", "kakume"); S.place = "村営売店"; updateStatus();
+    seq([[null, "売店で、トメさんと角目様が話している。赤い木の実の瓶詰めの、味付けの相談らしい。"],
+         ["佐伯トメ", "「角目様の木の実は甘いけど、少し塩を足すとね、夕暮れの味が引き立つんだよ」"],
+         ["角目様", "「まあ。……人間の味付けは、奥が深いですね」"]], () => choices([
+      { label: "試食を手伝う", fn: () => { S.flags.relTomeKakume = true; aff("佐伯トメ", 6); aff("角目様", 6); schedule(2, "tomeThanks");
+          seq([[null, "三人で瓶詰めを味見した。人間と怪異の味付けが、夕暮れ色に溶け合っていく。"]], advance); } },
+      { label: "そっと見守る", fn: () => { S.flags.relTomeKakume = true; aff("佐伯トメ", 3); aff("角目様", 3);
+          seq([[null, "二人の笑い声が、夕方の村に溶けていった。こういう日常が、この村の宝物なのだと思う。"]], advance); } }
+    ])); } },
+{ id: "mioSearch", cond: () => S.day >= 9 && S.phase === 2,
+  fn: () => { setScene("entrance");
+    seq([[null, "村が少し騒がしい。ミオちゃんが、夕方になっても帰ってこないという。"],
+         ["佐伯トメ", "「{nick}、ミオを見なかったかい？　逆足猫と森の方へ行ったきりでねえ」"]], () => choices([
+      { label: "森を探す", fn: () => { S.stamina -= 12;
+          if (know("legend") || know("zukan")) { aff("ミオちゃん", 12); aff("佐伯トメ", 8); item("眠り花", 1);
+            seq([[null, "言い伝えのとおり、鳥居の影の裏を探すと、ミオちゃんが逆足猫と眠っていた。手には眠り花が握られている。"],
+                 ["ミオちゃん", "「{nick}、見つけてくれたの？　この花、あげる」"]], advance); }
+          else { aff("ミオちゃん", 6);
+            seq([[null, "森を歩き回って、ようやくミオちゃんを見つけた。逆足猫と一緒に、木の根で眠っていた。"]], advance); } } },
+      ...(S.affection["鈴鼠"] >= 25 ? [{ label: "鈴鼠に探してもらう", fn: () => { aff("鈴鼠", 8); aff("ミオちゃん", 10); schedule(1, "suzuReturn");
+          seq([[null, "屋根裏の鈴鼠に頼むと、ちりん、と鈴を鳴らして飛び出していった。しばらくして、ミオちゃんの笑い声が聞こえてきた。"]], advance); } }] : []),
+      { label: "機構に知らせる", fn: () => { aff("逢魔ヶ刻狂矢", 6); aff("ミオちゃん", 6);
+          seq([["逢魔ヶ刻狂矢", "「ご安心ください。村の怪異たちにも、探すよう伝えてあります」"],
+               [null, "ほどなく、角目様に手を引かれたミオちゃんが帰ってきた。"]], advance); } }
+    ])); } },
+{ id: "longDusk", cond: () => S.day >= 12 && S.phase === 2,
+  fn: () => { setScene("forbidden"); S.place = "村の通り"; updateStatus();
+    seq([[null, "今日は、夕暮れが終わらない。空は真紅のまま、時が止まったように静かだ。"],
+         [null, "注意事項の紙を思い出す。「夕暮れが終わらない日は、外出を控えること」"]], () => choices([
+      { label: "家に籠って本を読む", fn: () => { S.flags.longDuskHome = true; setScene("room");
+          seq([[null, "家に籠って本を読んだ。窓の外では、終わらない夕暮れが静かに燃えている。"]], () => readBookMenu("home", advance)); } },
+      { label: "それでも外出する", fn: () => { S.humanity -= 6; S.flags.longDuskOut = true;
+          if (Math.random() < 0.5) { item("月華", 1); setScene("forbidden", "gekka");
+            seq([[null, "終わらない夕暮れの中を歩いた。月華が、夕闇の中で光っていた。遠くに赤い影が見えた気がしたが、夕焼鴉は都市伝説のはずだ。"]], advance); }
+          else { item("死花", 1); setScene("forbidden", "shibana");
+            seq([[null, "終わらない夕暮れの中を歩いた。足元に死花が咲いている。背後から名前を呼ぶ声がしたが、振り返らなかった。"]], advance); } } },
+      { label: "機構へ行く", fn: () => { aff("逢魔ヶ刻狂矢", 8); S.flags.longDuskInstitution = true; setScene("institution", "kyouya");
+          seq([["逢魔ヶ刻狂矢", "「夕暮れが終わらない日は、夕闇が村を数え直しているのです。……{name}様は、もう数えられている側ですね」"]], advance); } }
+    ])); } },
+{ id: "festivalPrep", cond: () => S.day >= 13 && S.phase === 1 && S.chapter >= 5,
+  fn: () => { setScene("entrance"); S.place = "赤縄様の祠"; updateStatus();
+    seq([[null, "祠の前で、榊原さんが夕闇神楽の準備をしている。供物の籠が、まだ半分しか満ちていない。"],
+         ["榊原さん", "「{nick}、よければ供物の採取を手伝ってくださいませんか」"]], () => choices([
+      { label: "供物の実を採取して手伝う", fn: () => { S.flags.festivalHelp = true; aff("榊原さん", 10); aff("赤縄様", 8); S.stamina -= 10;
+          seq([[null, "森と畑を回って、供物の実を集めた。籠が夕暮れ色に満ちていく。"],
+               ["榊原さん", "「ありがとうございます。これで神楽が、無事に迎えられます」"]], advance); } },
+      ...(hasItem("血潮の実") ? [{ label: "血潮の実を供物として捧げる", fn: () => { item("血潮の実", -1); S.flags.festivalHelp = true; S.flags.festivalBlood = true; aff("榊原さん", 8); aff("赤縄様", 12); S.humanity -= 2;
+          seq([[null, "血潮の実を供物の籠に捧げた。真紅の実が、夕闇の中でほんのり光っている。"]], advance); } }] : []),
+      { label: "今日は手伝えない", fn: () => { aff("榊原さん", 2);
+          seq([["榊原さん", "「分かりました。無理はなさらないでくださいね」"]], advance); } }
+    ])); } }
+];
+function interludeGate() {
+  for (const ev of INTERLUDES) {
+    if (!S.flags["inter_" + ev.id] && ev.cond()) {
+      S.flags["inter_" + ev.id] = true;
+      return ev.fn;
+    }
+  }
+  return null;
+}
+
+
 /* ---------- 人間の隣人たち ---------- */
 // 怪異と当たり前に共存する村の人間住民。初対面では紹介場面、以後は日常の会話が回る
 const NEIGHBORS = [
@@ -780,7 +1214,8 @@ const NEIGHBORS = [
     ["佐伯トメ", "「今日の夕方、灯蛾が店の明かりに集まってねえ。電気代が浮いて助かるよ」"],
     ["佐伯トメ", "「白縫様に繕ってもらったエプロン、もう十年も着てるよ。縫い目は数えないのが礼儀だね」"],
     ["佐伯トメ", "「夕暮れが終わらない日は、店も早じまいさ。あんたも無理しないでお帰り」"],
-    ["佐伯トメ", "「鈴鼠がまた飴玉を盗んでいってね。代わりに綺麗な石を置いていくから、まあ、商売成立だよ」"]
+    ["佐伯トメ", "「鈴鼠がまた飴玉を盗んでいってね。代わりに綺麗な石を置いていくから、まあ、商売成立だよ」"],
+    ["佐伯トメ", "「禍津鳥の羽根が庭に落ちてたら、拾っちゃだめだよ。災いを家に持ち帰るからね。あの鳥は恐ろしいんだ」"]
   ] },
 { key: "genzo", name: "源蔵じいさん", role: "畑仕事を教える老人",
   intro: [[null, "畑の畝の向こうから、腰の曲がった老人が声をかけてきた。"],
@@ -799,7 +1234,7 @@ const NEIGHBORS = [
   lines: [
     ["青山さん", "「今日は深部の集落への配達でした。洗濯物の間を抜けるのが、なかなか大変で」"],
     ["青山さん", "「日没後は配達しません。背後から名前を呼ばれても、振り返らないのが決まりですから」"],
-    ["青山さん", "「禍津鳥の羽根が落ちていたら、拾っておくといいですよ。お守りになるそうです」"],
+    ["青山さん", "「禍津鳥の羽根が落ちていたら、拾わずに機構へ知らせてください。あれは災いの前触れで、巣の湖には村人も近づきません」"],
     ["青山さん", "「都会への手紙、いつでも預かります。……返事が届く頃には、季節が変わっていますけどね」"]
   ] },
 { key: "mio", name: "ミオちゃん", role: "村の子供",
@@ -810,7 +1245,8 @@ const NEIGHBORS = [
     ["ミオちゃん", "「今日、学校で百眼鹿の絵を描いたの。目が多すぎて、先生が数えるのを諦めたよ」"],
     ["ミオちゃん", "「鈴鼠に飴をあげたら、失くした消しゴムを持ってきてくれた！　すごいでしょ」"],
     ["ミオちゃん", "「夜喰蝶が来ると、宿題の明かりが消えるの。……それは、ちょっと嬉しい」"],
-    ["ミオちゃん", "「{nick}は、もう村の人だね。夕暮れの色が似合うようになったもん」"]
+    ["ミオちゃん", "「{nick}は、もう村の人だね。夕暮れの色が似合うようになったもん」"],
+    ["ミオちゃん", "「禍津鳥の湖には行っちゃだめだよ。お母さんが、あの鳥は災いを運ぶ恐ろしい鳥だって言ってた」"]
   ] },
 { key: "sakakibara", name: "榊原さん", role: "神社の世話人",
   intro: [[null, "赤縄様の祠の前で、箒を持った女性が掃除をしている。"],
@@ -861,7 +1297,15 @@ const DAILY_EVENTS = [
 { name: "黒い日差し", when: "field", fn: () => { S.humanity -= 4; setScene("forbidden"); seq([[null, "黒陽妃の出現によって太陽が黒くなった。昼なのに、夕暮れのような暗さだ。"], [null, "村人たちは何事もないように畑仕事を続けている。ここでは、これが日常なのだ。"]], advance);}},
 { name: "夜を食べる蝶", when: "night", fn: () => seq([[null, "夜喰蝶によって室内の光が消えた。蝶が、灯りの「夜の部分」だけを食べていく。"], [null, "真っ暗な部屋で、蝶の羽ばたきだけが聞こえた。不思議と、怖くはなかった。"]], advance)},
 { name: "夜明けの女性", when: "field", fn: () => seq([[null, "早朝にだけ薄明姫と会話できる。彼女は薄明の色の着物を着ている。"], ["薄明姫", "「おはよう。今日も、いい夕暮れになるといいね」"], [null, "朝なのに夕暮れの話をするのが、この村の挨拶らしい。"]], advance)},
-{ name: "赤い羽根", when: "village", fn: () => { setScene("magatsudori_nest", "magatsudori"); item("禍津鳥の羽根", 1); seq([[null, "禍津鳥の羽根が庭に落ちている。真紅の羽根は、触れるとほんのり温かい。"], [null, "空を見上げると、赤い鳥の影が夕空を横切っていった。を拾った。"]], advance);}},
+{ name: "赤い羽根", when: "village", fn: () => { setScene("magatsudori_nest", "magatsudori");
+  seq([[null, "禍津鳥の羽根が庭に落ちている。真紅の羽根は不吉の前触れ。村人は、拾うなと口を揃える。"],
+       [null, "空を見上げると、赤い鳥の影が夕空を横切っていった。災いを運ぶ鳥が、村の上を回っている。"]], () => choices([
+    { label: "羽根を拾う", fn: () => { item("禍津鳥の羽根", 1); S.humanity -= 3;
+        seq([[null, "羽根を拾った。ほんのり温かい。その不吉さが、手のひらに残っている。"]], advance); } },
+    { label: "拾わずに、その場を離れる", fn: () => seq([[null, "羽根に触れず、家の中へ戻った。災いは、持ち帰らないに限る。"]], advance) },
+    { label: "機構に知らせる", fn: () => { aff("逢魔ヶ刻狂矢", 6);
+        seq([["逢魔ヶ刻狂矢", "「禍津鳥の羽根ですか。……ご報告ありがとうございます。対処いたします。くれぐれも、巣には近づかないでくださいね」"]], advance); } }
+  ])); }},
 { name: "夕暮れの影", when: "village", fn: () => { setScene("forbidden", "yuuyake"); S.humanity -= 3; seq([[null, "夕焼鴉が遠くから主人公を見つめている……という言い伝えがある。"], [null, "夕闇の中に、赤く発光する影が見えた気がした。けれど夕焼鴉は都市伝説であり、機構の公式記録には存在しない。見間違いかもしれない。"]], advance);}}
 ];
 
