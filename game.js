@@ -204,7 +204,7 @@ function newState() {
     affection: { "角目様": 0, "鈴鼠": 0, "白縫様": 0, "赤縄様": 0, "逢魔ヶ刻狂矢": 0,
       "佐伯トメ": 0, "源蔵じいさん": 0, "青山さん": 0, "ミオちゃん": 0, "榊原さん": 0, "田村さん": 0 },
     items: {}, flags: {}, chapter: 0, endings: [], log: [],
-    knowledge: {}, booksRead: [], pending: [],
+    knowledge: {}, booksRead: [], pending: [], clues: {},
     started: false
   };
 }
@@ -240,7 +240,8 @@ function normalizeState(d) {
   if (!out.knowledge || typeof out.knowledge !== "object" || Array.isArray(out.knowledge)) out.knowledge = {};
   if (!Array.isArray(out.booksRead)) out.booksRead = [];
   out.booksRead = out.booksRead.filter(x => typeof x === "string");
-  if (!Array.isArray(out.pending)) out.pending = [];
+   if (!out.clues || typeof out.clues!== "object" || Array.isArray(out.clues)) out.clues = {};
+if (!Array.isArray(out.pending)) out.pending = [];
   out.pending = out.pending.filter(x => x && typeof x === "object" && typeof x.type === "string");
   out.started = !!out.started;
   return out;
@@ -318,7 +319,9 @@ function updateStatus() {
   $("st-money").textContent = `所持金 ${S.money.toLocaleString()}円`;
   $("st-stamina").style.width = clamp(S.stamina, 0, 100) + "%";
   $("st-humanity").style.width = clamp(S.humanity, 0, 100) + "%";
-  $("st-place").textContent = `現在地：${S.place}`;
+   $("st-place").textContent = `現在地：${S.place}`;
+const objEl = $("st-objective");
+if (objEl) objEl.textContent = objectiveText();
 }
 function say(name, text, next) {
   // name: 名前プレート（nullなら地の文）。一文字ずつ表示、クリックで全文→次へ
@@ -519,7 +522,8 @@ function howto() {
     [null, "転入のときに主人公の名前と、村での呼ばれ方を決められる。記録はこの端末に保存され、タイトルの「記録の管理」からJSONファイルとして書き出してバックアップしたり、読み込んで復元したりできる。名前の変更もそこからできる。"],
     [null, "「行く場所を選ぶ」で自宅・村の通り・売店・機構・祠・森・禍津鳥の巣の湖などへ移動でき、場所ごとにできる行動が変わる。森や村では実の採取ができ、季節や場所で採れる実が変わる。採れた実は食べたり、売店で売ったりできる。"],
     [null, "自宅の本棚や機構の資料室では本が読める。記録や言い伝え、怪異図鑑を読むと知識が増え、採取や会話、危険な場所での振る舞いが変わることがある。"],
-    [null, "禍津鳥は災いを運ぶ恐ろしい存在である。巣のある湖や羽根には、軽い気持ちで近づかないこと。"]
+     [null, "物語は、自分の行動で進められる。画面上部に「目的」と手がかりの数が表示されるので、「調べものをする」で聞き込み・跡を追う・記録と照合するなどして手がかりを集めよう。手がかりが揃うと「物語を進める」選択肢が現れる。急がず日常を暮らしていても、やがて物語は訪れる。"],
+[null, "禍津鳥は災いを運ぶ恐ろしい存在である。巣のある湖や羽根には、軽い気持ちで近づかないこと。"]
   ], title);
 }
 function prologue() {
@@ -694,6 +698,9 @@ list.push({ label: "赤縄様の祠へ行く", fn: () => actShrine()});
 list.push({ label: "夜の来客を待つ", fn: () => nightEvent()});
 list.push({ label: "屋根裏の鈴鼠に話しかける", fn: () => actSuzunezumi()});
 }
+const obj = currentObjective();
+if (obj && obj.ready) list.unshift({ label: "【物語を進める】" + obj.readyLabel, fn: () => startNextChapter() });
+list.push({ label: "調べものをする（手がかりを探す）", fn: () => investigateMenu()});
 list.push({ label: "行く場所を選ぶ", fn: () => travelMenu()});
 list.push({ label: "本を読む", fn: () => readBookMenu("home", () => choices(dailyChoices())) });
 list.push({ label: "家で休む", fn: () => { S.stamina = clamp(S.stamina + 18, 0, 100); setScene("room"); seq([[null, "座布団に座り、温かいお茶を飲んだ。彼岸花の灯りが、静かに揺れている。"]], advance);}});
@@ -714,7 +721,10 @@ seq([
 [null, `第${S.day}日 ${PHASES[S.phase]}／所持金 ${S.money.toLocaleString()}円／体力 ${S.stamina}／人間性 ${S.humanity}`],
 [null, `${affText}`],
 [null, `${itemText}\n${endText}`],
-[null, `季節：${seasonOf(S.day)}／読んだ本：${S.booksRead.length}冊${know("magatsu") ? "／禍津鳥の警告を知っている" : ""}${know("fruit") ? "／実の目利きができる" : ""}`]
+[null, `季節：${seasonOf(S.day)}／読んだ本：${S.booksRead.length}冊${know("magatsu") ? "／禍津鳥の警告を知っている" : ""}${know("fruit") ? "／実の目利きができる" : ""}`],
+[null, objectiveText()],
+[null, clueListText()],
+[null, yuuyakeTruthText()]
 ], () => choices(recordChoices));
 }
 function actFarm() {
@@ -877,6 +887,7 @@ seq([
 ]));
 }
 function actInstitution() {
+grantClue("askKyouya");
 setScene("institution", "kyouya"); S.place = "宗教法人旧人類慰霊機構"; updateStatus(); aff("逢魔ヶ刻狂矢", 3);
 seq([
 ["逢魔ヶ刻狂矢", "「おや、ご来訪ありがとうございます。村の暮らしはいかがですか」"],
@@ -896,6 +907,7 @@ seq([
 });
 }
 function actShrine() {
+grantClue("shrineRope");
 setScene("entrance"); S.place = "赤縄様の祠"; updateStatus();
 const shrineChoices = () => {
 choices([
@@ -918,6 +930,7 @@ if (Math.random() < 0.6 || !S.flags.met_sakakibara) {
 }
 }
 function actSuzunezumi() {
+grantClue("suzuBell");
 setScene("room"); const a = S.affection["鈴鼠"];
 if (a >= 50 &&!S.flags.suzuGift) {
 S.flags.suzuGift = true; item("失くしたはずの鍵", 1);
@@ -1051,7 +1064,7 @@ function readBookMenu(where, back) {
 }
 function readBook(book, back) {
   const first = !S.booksRead.includes(book.id);
-  if (first) { S.booksRead.push(book.id); learn(book.knowledge); }
+   if (first) { S.booksRead.push(book.id); learn(book.knowledge); grantClue("recordCheck"); if (book.id === "yuuyake") grantClue("yuuyakeBook"); }
   const steps = [[null, `『${book.title}』を開いた。`], ...book.pages];
   if (!first) steps.push([null, "読み返してみると、前とは違うところが目に留まった。"]);
   seq(steps, () => {
@@ -1205,8 +1218,9 @@ function placeMenu(id) {
   S.place = pl.place; updateStatus();
   setScene(placeScene(pl), id === "institution" ? "kyouya" : null);
   say(null, pl.desc, () => {
-    const list = pl.actions();
-    list.push({ label: "他の場所へ行く", fn: travelMenu });
+     const list = pl.actions();
+list.push({ label: "この場所を調べる（手がかり）", fn: () => investigatePlace(id)});
+list.push({ label: "他の場所へ行く", fn: travelMenu});
     list.push({ label: "戻る", fn: () => choices(dailyChoices()) });
     choices(list);
   });
@@ -1365,7 +1379,8 @@ const NEIGHBORS = [
   ] }
 ];
 function meetNeighbor(nb, done) {
-  const flag = "met_" + nb.key;
+if (nb.name === "田村さん") grantClue("tamuraTalk");
+const flag = "met_" + nb.key;
   if (!S.flags[flag]) {
     S.flags[flag] = true; aff(nb.name, 6);
     seq(nb.intro, done);
@@ -1373,6 +1388,216 @@ function meetNeighbor(nb, done) {
     aff(nb.name, 3);
     seq([rand(nb.lines)], done);
   }
+}
+
+
+/* ---------- 物語の目的と手がかり（自ら進めるゲーム性） ---------- */
+// 章は日数経過でも訪れるが、手がかりを集めれば自分の行動で早めに進められる。
+function grantClue(id) {
+if (!S) return false;
+if (!S.clues || typeof S.clues!== "object") S.clues = {};
+if (S.clues[id]) return false;
+S.clues[id] = true; save(); updateStatus();
+return true;
+}
+function hasClue(id) { return!!(S && S.clues && S.clues[id]);}
+function fruitCount() {
+return ["赤い木の実", "山の木の実", "夕暮れ柿", "青い実", "血潮の実"]
+.reduce((a, n) => a + (S.items[n] || 0), 0);
+}
+const OBJECTIVES = [
+{ chapter: 1, next: 2, need: 2, phase: 3, readyLabel: "夜、屋根裏の鈴の音を調べに行く",
+title: "屋根裏の鈴の音の正体を調べる",
+clues: [
+{ id: "suzuBell", label: "屋根裏の鈴の音を確かめた", how: "夜に屋根裏の鈴鼠へ話しかける／自宅を調べる"},
+{ id: "suzuRumor", label: "鈴鼠の噂を聞いた", how: "調べもので聞き込みをする"},
+{ id: "suzuTrace", label: "小さな足跡を追った", how: "調べもので跡を追う／森を調べる"},
+{ id: "bookZukan", label: "怪異図鑑で鈴鼠を読んだ", how: "自宅の本棚で怪異図鑑を読む", check: () => know("zukan")},
+{ id: "recordCheck", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
+]},
+{ chapter: 2, next: 3, need: 2, phase: 3, readyLabel: "雨の夜、玄関先で訪問者を待つ",
+title: "雨の日の訪問者の噂を追う",
+clues: [
+{ id: "shiraRumor", label: "白縫様の噂を聞いた", how: "調べもので聞き込みをする"},
+{ id: "whiteThread", label: "白い絹糸を手に入れた", how: "森で採取する", check: () => hasItem("白い絹糸")},
+{ id: "rainSign", label: "濡れた足跡と雨の気配を見つけた", how: "調べもので跡を追う／森や通りを調べる"},
+{ id: "bookZukan", label: "怪異図鑑で白縫様を読んだ", how: "自宅の本棚で怪異図鑑を読む", check: () => know("zukan")},
+{ id: "recordCheck", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
+]},
+{ chapter: 3, next: 4, need: 2, phase: 1, readyLabel: "田村さんの様子を見に行く",
+title: "赤縄様の祠と、田村さんのことを調べる",
+clues: [
+{ id: "shrineRope", label: "祠の赤い縄を調べた", how: "赤縄様の祠へ行く／祠を調べる"},
+{ id: "tamuraTalk", label: "田村さんと話した", how: "挨拶回りや散策で田村さんに会う"},
+{ id: "tomeRumor", label: "トメさんに祠の話を聞いた", how: "調べもので聞き込みをする"},
+{ id: "bookZukan", label: "怪異図鑑で赤縄様を読んだ", how: "自宅の本棚で怪異図鑑を読む", check: () => know("zukan")},
+{ id: "recordCheck", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
+]},
+{ chapter: 4, next: 5, need: 2, phase: 1, readyLabel: "村の奥、深部へ進む",
+title: "村の奥、地図にない集落への道を探す",
+clues: [
+{ id: "deepPath", label: "深部へ続く跡を見つけた", how: "調べもので跡を追う／森を調べる"},
+{ id: "askKyouya", label: "狂矢に村の奥を尋ねた", how: "機構を訪ねる／機構を調べる"},
+{ id: "deepRumor", label: "深部の噂を聞いた", how: "調べもので聞き込みをする"},
+{ id: "humanityLow", label: "人間性が薄れ、見えるものが増えた", how: "怪異と深く関わる（人間性82以下）", check: () => S.humanity <= 82},
+{ id: "recordCheck", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
+]},
+{ chapter: 5, next: 6, need: 2, phase: 2, readyLabel: "夕闇神楽の日を迎える",
+title: "夕闇神楽の準備を進める",
+clues: [
+{ id: "bookKagura", label: "夕闇神楽の手引きを読んだ", how: "機構の資料室で手引きを読む", check: () => know("kagura")},
+{ id: "festivalHelp", label: "神楽の準備を手伝った", how: "祠で榊原さんの準備を手伝う", check: () =>!!S.flags.festivalHelp},
+{ id: "offering", label: "供物になる実を3つ集めた", how: "実の採取をする", check: () => fruitCount() >= 3},
+{ id: "sakakibaraRumor", label: "榊原さんに神楽の話を聞いた", how: "調べもので聞き込みをする／祠を調べる"},
+{ id: "recordCheck", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
+]}
+];
+function clueGot(c) { return hasClue(c.id) || (c.check?!!c.check(): false);}
+function currentObjective() {
+if (!S ||!S.started) return null;
+const def = OBJECTIVES.find(o => o.chapter === Math.max(1, S.chapter) && S.chapter < o.next);
+if (!def) return null;
+const got = def.clues.filter(clueGot);
+return Object.assign({}, def, {
+got: got.length, ready: got.length >= def.need,
+remaining: def.clues.filter(c =>!clueGot(c))
+});
+}
+function objectiveText() {
+if (!S ||!S.started) return "";
+const obj = currentObjective();
+if (!obj) return "目的：村で暮らし続ける（急がず、日常を楽しもう）";
+if (obj.ready) return `目的：${obj.title} ― 手がかりが揃った。「物語を進める」を選ぼう`;
+const hint = obj.remaining.length? obj.remaining[0].how: "";
+return `目的：${obj.title}（手がかり ${obj.got}/${obj.need}）次の一手：${hint}`;
+}
+function clueListText() {
+const obj = currentObjective();
+if (!obj) return "手がかり：今は集めるものはない。村の暮らしを続けよう。";
+const lines = obj.clues.map(c => `${clueGot(c)? "○": "・"}${c.label}${clueGot(c)? "": `（${c.how}）`}`);
+return `手がかり（${obj.got}/${obj.need}で物語が進む）：\n${lines.join("\n")}`;
+}
+function startNextChapter() {
+const obj = currentObjective();
+if (!obj ||!obj.ready) { choices(dailyChoices()); return;}
+S.phase = obj.phase; save(); updateStatus();
+const fns = { 2: chapter2, 3: chapter3, 4: chapter4, 5: chapter5, 6: chapter6};
+if (obj.next === 6 && S.flags.yuuyakeTruth && !S.flags.yuuyakeTruthShown) {
+S.flags.yuuyakeTruthShown = true;
+seq([[null, "夕闇神楽の日。真紅の空の向こうに、あの赤い影がいる。夕焼鴉――いや、血雨神社の神様、ユーヤケコヤケ。機構の公式記録には存在しないその姿を、自分だけが知っている。"]], () => fns[6]());
+return;
+}
+fns[obj.next]();
+}
+// 調べものの結果テキスト（章ごと・方法ごと）
+const INVESTIGATE = {
+1: { rumor: ["suzuRumor", "売店で聞き込みをした。トメさんが笑う。「屋根裏の鈴？　鈴鼠だよ。盗み癖はあるけど、仲良くなると失くし物を持ってきてくれるんだ」"],
+trace: ["suzuTrace", "家の周りで小さな足跡を追った。足跡は屋根裏へ続き、ところどころに鈴の音の余韻が残っている。"],
+record: ["recordCheck", "記録と照合した。屋根裏の鈴の音は、鈴鼠の神楽鈴で間違いなさそうだ。"],
+place: ["suzuBell", "自宅を調べた。屋根裏から、ちりん、と小さく鈴が鳴る。確かに何か住んでいる。"]},
+2: { rumor: ["shiraRumor", "聞き込みをした。「雨の日は白縫様が来るよ。破れた服を繕ってくれるけど、縫い目は数えちゃいけない」"],
+trace: ["rainSign", "濡れた足跡を追った。足跡は途中で消え、白い糸が一本、石畳に残されていた。"],
+record: ["recordCheck", "記録と照合した。雨の日の訪問者は白縫様。糸で顔を覆い、衣服を繕うという。"],
+place: ["rainSign", "辺りを調べると、雨の匂いと一緒に、白い糸の切れ端が風に揺れていた。"]},
+3: { rumor: ["tomeRumor", "トメさんに聞いた。「赤縄様の祠はね、忘れたい記憶を奉納できるんだ。田村さんは……最近、少し様子がおかしいねえ」"],
+trace: ["tamuraTalk", "田村さんの家を訪ねた。穏やかに笑っているが、子供部屋の扉だけが、ずっと閉まったままだ。"],
+record: ["recordCheck", "記録と照合した。赤縄様への記憶の奉納は、村の正式な風習として記されている。"],
+place: ["shrineRope", "祠を調べた。赤い縄の結び目の一つひとつに、誰かの忘れたい記憶が結ばれている。"]},
+4: { rumor: ["deepRumor", "聞き込みをした。「村の奥には、地図にない集落があるって話だよ。人間より怪異の方が多いらしい」"],
+trace: ["deepPath", "森の奥で跡を追った。洗濯物の干された集落へ続く、細い道を見つけた。"],
+record: ["recordCheck", "記録と照合した。深部の集落は、機構の記録にも「日常の場」として記されている。"],
+place: ["askKyouya", "機構で尋ねた。狂矢が微笑む。「村の奥へは、見えるようになった者だけが辿り着けます。……{name}様は、もう見えているのでは」"]},
+5: { rumor: ["sakakibaraRumor", "榊原さんに聞いた。「夕闇神楽は、村人も怪異も一緒に迎える祭りです。供物と、決断の準備をなさってください」"],
+trace: ["offeringHint", "供物の実が成る木々を確かめた。実の採取で、神楽の供物を集められそうだ。"],
+record: ["recordCheck", "記録と照合した。神楽の日、村に留まるか帰るかの決断が訪れるという。"],
+place: ["sakakibaraRumor", "祠を調べた。神楽の準備が進み、供物の籠と鈴が並んでいる。榊原さんが作法を教えてくれた。"]}
+};
+function investigateResult(kind) {
+const ch = Math.max(1, Math.min(5, S.chapter));
+const entry = (INVESTIGATE[ch] || {})[kind];
+S.stamina -= 6;
+if (!entry) { seq([[null, "辺りを調べたが、目新しいものはなかった。村の日常が、静かに続いている。"]], advance); return;}
+const [clueId, text] = entry;
+const isNew = grantClue(clueId);
+const obj = currentObjective();
+const tail = isNew
+? (obj && obj.ready? "手がかりが揃った。「物語を進める」ことができる。": `手がかりを得た（${obj? obj.got: 0}/${obj? obj.need: 0}）。`)
+: "既に知っていることだった。けれど、確かめることは無駄ではない。";
+seq([[null, text], [null, tail]], advance);
+}
+function investigateMenu() {
+const obj = currentObjective();
+const head = obj
+? `目的：${obj.title}（手がかり ${obj.got}/${obj.need}）。どう調べようか。`
+: "今は追うべき物語はない。村のことを、自由に調べよう。";
+say(null, head, () => choices([
+{ label: "聞き込みをする（村の人・怪異に話を聞く）", fn: () => { setScene("entrance"); investigateResult("rumor");}},
+{ label: "跡を追う（足跡や気配を辿る）", fn: () => { setScene(S.humanity <= 70? "forest_mist": "forest_sun"); investigateResult("trace");}},
+{ label: "記録と照合する（本や記録を当たる）", fn: () => { setScene("room"); investigateResult("record");}},
+{ label: "気になる場所を調べる", fn: () => investigateResult("place")},
+...(obj && obj.next === 6? [{ label: "供物の実を集めに行く", fn: () => gatherMenu()}]: []),
+...yuuyakeChoices(),
+{ label: "やめておく", fn: () => choices(dailyChoices())}
+]));
+}
+function investigatePlace(id) {
+// 場所ごとの調査。目的に合う場所なら手がかりが得られる
+const ch = Math.max(1, Math.min(5, S.chapter));
+const map = {
+home: "place", street: "rumor", shop: "rumor", institution: ch === 4? "place": "record",
+shrine: "place", forest: "trace", nest: null, deep: "trace", forbidden: "trace"
+};
+if (id === "nest") {
+seq([[null, "湖のほとりを調べようとしたが、真紅の翼の気配に圧された。禍津鳥は災いを運ぶ恐ろしい存在だ。ここで調べものはできない。"]], advance);
+return;
+}
+investigateResult(map[id] || "place");
+}
+
+
+/* 夕焼鴉の真相: 公式記録では未確認・都市伝説のまま、調査でプレイヤーだけが知る */
+function yuuyakeStage() {
+if (S.flags.yuuyakeTruth) return 3;
+if (hasClue("yuuyakeName")) return 2;
+if (hasClue("yuuyakeRumor")) return 1;
+if (hasClue("yuuyakeBook") || know("yuuyake")) return 0;
+return -1;
+}
+function yuuyakeTruthText() {
+const st = yuuyakeStage();
+if (st === 3) return "夕焼鴉の真相：その正体は血雨神社の神様ユーヤケコヤケ。機構の公式記録では未確認・都市伝説のままだが、自分だけが知っている。";
+if (st === 2) return "夕焼鴉の手がかり：血雨神社の御祭神ユーヤケコヤケの名に辿り着いた。夕暮れに赤い影を追えば、確かめられるかもしれない（調べもの）。";
+if (st === 1) return "夕焼鴉の手がかり：血雨神社の名を聞いた。記録と照合すれば、神様の名が分かるかもしれない（調べもの）。";
+if (st === 0) return "夕焼鴉の手がかり：都市伝説集を読んだ。噂を聞き込めば、真相に近づけるかもしれない（調べもの）。";
+return "夕焼鴉：都市伝説として語られる存在。機構の公式記録には存在しない。";
+}
+function yuuyakeChoices() {
+const st = yuuyakeStage();
+if (st === 0) return [{ label: "【夕焼鴉】噂を聞き込む", fn: () => yuuyakeInvestigate(0) }];
+if (st === 1) return [{ label: "【夕焼鴉】血雨神社について記録と照合する", fn: () => yuuyakeInvestigate(1) }];
+if (st === 2) return [{ label: "【夕焼鴉】夕暮れに赤い影を追う", fn: () => yuuyakeInvestigate(2) }];
+return [];
+}
+function yuuyakeInvestigate(stage) {
+S.stamina -= 6;
+if (stage === 0) {
+grantClue("yuuyakeRumor"); setScene("entrance");
+seq([[null, "夕焼鴉の噂を聞き込んだ。古い村人が、声を潜めて教えてくれた。"],
+[null, "「夕焼けの鴉を見たら、血雨神社へ参るといい。あそこの神様は、夕暮れそのものみたいなお方でねえ」"],
+[null, "血雨神社。聞いたことのない名だ。けれど、夕焼鴉の噂と確かに繋がっている。"]], advance);
+} else if (stage === 1) {
+grantClue("yuuyakeName"); setScene("institution");
+seq([[null, "機構の資料室で血雨神社について記録と照合した。公式記録に夕焼鴉の名はない。都市伝説として、未確認のまま扱われている。"],
+[null, "しかし古い神社の記録の片隅に、一行だけ記されていた。血雨神社の御祭神――ユーヤケコヤケ。"],
+[null, "夕焼けを司るような、その名。夕焼鴉と、無関係とは思えなかった。"]], advance);
+} else {
+S.flags.yuuyakeTruth = true; grantClue("yuuyakeTruth"); S.humanity -= 3;
+setScene("forbidden", "yuuyake");
+seq([[null, "夕暮れの空に、赤く発光する鴉の影を追った。影は村の外れで大きく広がり、真紅の翼が夕闇を覆う。"],
+[null, "それは怪異の気配ではなかった。もっと古く、もっと大きなもの――神様の気配だ。"],
+[null, "夕焼鴉の正体は、血雨神社の神様ユーヤケコヤケ。機構の公式記録では未確認・都市伝説のままだが、自分だけがその真相を知った。"],
+[null, "赤い影は静かに頷いた気がして、夕闇の中へ溶けていった。"]], advance);
+}
 }
 
 /* ---------- 日常怪異イベント14種 ---------- */
