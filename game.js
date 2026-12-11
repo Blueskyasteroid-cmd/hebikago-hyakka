@@ -3,6 +3,64 @@
 const $ = id => document.getElementById(id);
 const PHASES = ["朝", "昼", "夕刻", "夜"];
 const SAVE_KEY = "hebikago-hyakka-save-v1";
+const BGM_KEY = "hebikago-hyakka-bgm";
+/* 場面ごとのBGM（中井さん提供）。森はforest_bgm、禍津鳥の巣の湖はnest_bgm。
+   BGMのない場面ではフェードアウトして止まり、曲が変わるときはクロスフェードする */
+const BGM_TRACKS = {
+  forest: "forest_bgm", forest_sun: "forest_bgm", forest_mist: "forest_bgm",
+  forbidden: "forest_bgm", magatsudori_nest: "nest_bgm"
+};
+const BGM_VOLUME = 0.25;
+let bgmAudios = {}, bgmFades = {}, bgmScene = null, bgmInteracted = false;
+let bgmEnabled = true;
+try { bgmEnabled = localStorage.getItem(BGM_KEY) !== "off"; } catch (e) {}
+function bgmWantedTrack() {
+  if (!bgmEnabled || !bgmInteracted) return null;
+  const key = BGM_TRACKS[bgmScene];
+  if (!key || typeof AUDIO === "undefined" || !AUDIO[key]) return null;
+  return key;
+}
+function bgmEnsure(key) {
+  if (!bgmAudios[key]) {
+    const a = new Audio(AUDIO[key]);
+    a.loop = true;
+    a.volume = 0;
+    bgmAudios[key] = a;
+  }
+  return bgmAudios[key];
+}
+function bgmFadeTo(key, target, done) {
+  const a = bgmEnsure(key);
+  clearInterval(bgmFades[key]);
+  bgmFades[key] = setInterval(() => {
+    const diff = target - a.volume;
+    if (Math.abs(diff) <= 0.02) {
+      a.volume = target; clearInterval(bgmFades[key]); bgmFades[key] = null;
+      if (done) done();
+    } else {
+      a.volume = clamp(a.volume + Math.sign(diff) * 0.02, 0, 1);
+    }
+  }, 60);
+}
+function updateBgm() {
+  const want = bgmWantedTrack();
+  for (const key of Object.keys(bgmAudios)) {
+    if (key !== want && !bgmAudios[key].paused) {
+      bgmFadeTo(key, 0, () => { if (bgmWantedTrack() !== key) bgmAudios[key].pause(); });
+    }
+  }
+  if (want) {
+    const a = bgmEnsure(want);
+    if (a.paused) { const p = a.play(); if (p && p.catch) p.catch(() => {}); }
+    bgmFadeTo(want, BGM_VOLUME);
+  }
+}
+function bgmButtonLabel() {
+  const b = $("btn-bgm");
+  if (!b) return;
+  b.textContent = bgmEnabled ? "BGM：入" : "BGM：切";
+  b.setAttribute("aria-pressed", bgmEnabled ? "true" : "false");
+}
 
 let S = null; // game state
 function newState() {
@@ -67,6 +125,7 @@ function hasItem(name) { return (S.items[name] || 0) > 0; }
 /* ---------- 表示（タイプライター式） ---------- */
 let typing = null, typeDone = null;
 function setScene(img, portrait) {
+  bgmScene = img; updateBgm();
   $("scene-img").src = IMG[img] || IMG.entrance;
   const p = $("portrait");
   if (portrait) { p.src = IMG[portrait]; p.hidden = false; p.style.objectFit = ["kakume","magatsudori","yuuyake"].includes(portrait) ? "contain" : "cover"; } else { p.hidden = true; }
@@ -723,6 +782,18 @@ seq(steps, () => choices([
 }
 
 /* ---------- 起動 ---------- */
+// ブラウザの仕様上、初回はタップ等の操作後に再生を始める
+document.addEventListener("pointerdown", () => {
+  if (!bgmInteracted) { bgmInteracted = true; updateBgm(); }
+});
+bgmButtonLabel();
+$("btn-bgm").addEventListener("click", () => {
+  bgmInteracted = true;
+  bgmEnabled = !bgmEnabled;
+  try { localStorage.setItem(BGM_KEY, bgmEnabled ? "on" : "off"); } catch (e) {}
+  bgmButtonLabel();
+  updateBgm();
+});
 $("btn-save-note").addEventListener("click", () => {
 if (!S) { S = newState();}
 howto();

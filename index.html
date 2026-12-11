@@ -26,6 +26,9 @@
 {"@type":"Question","name":"人間性とは何ですか？","acceptedAnswer":{"@type":"Answer","text":"主人公が人間である度合いを示すステータスです。低下するにつれて、今まで見えなかった怪異や建物が見えるようになります。"}}
 ]}
 </script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -56,7 +59,10 @@
   </div>
   <footer>
     <span>蛇籠村百怪録 ― 蛇籠村見聞録 ―</span>
-    <button id="btn-save-note" type="button">記録について</button>
+    <span class="footer-buttons">
+      <button id="btn-bgm" type="button" aria-pressed="true">BGM：入</button>
+      <button id="btn-save-note" type="button">記録について</button>
+    </span>
   </footer>
   <div id="name-box" hidden>
     <div class="name-panel">
@@ -75,6 +81,7 @@
   <input id="input-backup-file" type="file" accept=".json,application/json" hidden>
 </div>
 <script src="images.js"></script>
+<script src="audio.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
