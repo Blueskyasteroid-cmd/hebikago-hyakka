@@ -6,8 +6,8 @@ const SAVE_KEY = "hebikago-hyakka-save-v1";
 const BGM_KEY = "hebikago-hyakka-bgm";
 /* 場面ごとのBGM（中井さん提供）。村の日常はvillage_bgm、自宅はhome_bgm、
    森はforest_bgm、禍津鳥の巣の湖はnest_bgm。割り当てのない場面・画面
-   （エンディング、記録の管理・記録を見る、名前入力など）は家BGMと同じ
-   home_bgm（中井さん指定で差し替え）。曲が変わるときはクロスフェードする */
+   （エンディング、記録の管理・記録を見る、名前入力など）はdefault_bgm。
+   既にBGMがある場面の割り当ては変えない。曲が変わるときはクロスフェードする */
 const BGM_TRACKS = {
   entrance: "village_bgm", room: "home_bgm", institution: "village_bgm",
   deep: "village_bgm",
@@ -15,7 +15,7 @@ const BGM_TRACKS = {
   forbidden: "forest_bgm", magatsudori_nest: "nest_bgm"
 };
 const BGM_VOLUME = 0.15; // 全曲共通、大きすぎない控えめな音量
-const BGM_DEFAULT = "home_bgm"; // BGM割り当てのない場面・画面は家BGMと同じ曲
+const BGM_DEFAULT = "default_bgm"; // BGM割り当てのない場面・画面のみこの曲（既存場面には適用しない）
 let bgmAudios = {}, bgmFades = {}, bgmScene = null, bgmOverride = null, bgmInteracted = false;
 let bgmEnabled = true;
 try { bgmEnabled = localStorage.getItem(BGM_KEY) !== "off"; } catch (e) {}
