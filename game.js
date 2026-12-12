@@ -616,6 +616,7 @@ function chapter5() {
   ]));
 }
 function chapter6() {
+  S.flags.festivalDeferred = false;
   S.chapter = Math.max(S.chapter, 6); updateStatus(); setScene("forbidden", "yuuyake"); S.place = "夕闇神楽の広場"; updateStatus();
   seq([
     [null, "第六章　夕闇神楽"],
@@ -700,6 +701,7 @@ list.push({ label: "屋根裏の鈴鼠に話しかける", fn: () => actSuzunezu
 }
 const obj = currentObjective();
 if (obj && obj.ready) list.unshift({ label: "【物語を進める】" + obj.readyLabel, fn: () => startNextChapter() });
+if (S.chapter >= 6 && S.flags.festivalDeferred) list.unshift({ label: "【夕闇神楽】留まるか帰るか、決断する", fn: () => chapter6() });
 list.push({ label: "調べものをする（手がかりを探す）", fn: () => investigateMenu()});
 list.push({ label: "行く場所を選ぶ", fn: () => travelMenu()});
 list.push({ label: "本を読む", fn: () => readBookMenu("home", () => choices(dailyChoices())) });
