@@ -1064,7 +1064,9 @@ function readBookMenu(where, back) {
 }
 function readBook(book, back) {
   const first = !S.booksRead.includes(book.id);
-   if (first) { S.booksRead.push(book.id); learn(book.knowledge); grantClue("recordCheck"); if (book.id === "yuuyake") grantClue("yuuyakeBook"); }
+   if (first) { S.booksRead.push(book.id); learn(book.knowledge); if (book.id === "yuuyake") grantClue("yuuyakeBook"); }
+   grantClue("recordCheck" + Math.max(1, Math.min(5, S.chapter)));
+   if (book.id === "zukan") grantClue("bookZukan" + Math.max(1, Math.min(5, S.chapter)));
   const steps = [[null, `『${book.title}』を開いた。`], ...book.pages];
   if (!first) steps.push([null, "読み返してみると、前とは違うところが目に留まった。"]);
   seq(steps, () => {
@@ -1412,8 +1414,8 @@ clues: [
 { id: "suzuBell", label: "屋根裏の鈴の音を確かめた", how: "夜に屋根裏の鈴鼠へ話しかける／自宅を調べる"},
 { id: "suzuRumor", label: "鈴鼠の噂を聞いた", how: "調べもので聞き込みをする"},
 { id: "suzuTrace", label: "小さな足跡を追った", how: "調べもので跡を追う／森を調べる"},
-{ id: "bookZukan", label: "怪異図鑑で鈴鼠を読んだ", how: "自宅の本棚で怪異図鑑を読む", check: () => know("zukan")},
-{ id: "recordCheck", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
+{ id: "bookZukan1", label: "怪異図鑑で鈴鼠を読んだ", how: "自宅の本棚で怪異図鑑を読む"},
+{ id: "recordCheck1", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
 ]},
 { chapter: 2, next: 3, need: 2, phase: 3, readyLabel: "雨の夜、玄関先で訪問者を待つ",
 title: "雨の日の訪問者の噂を追う",
@@ -1421,8 +1423,8 @@ clues: [
 { id: "shiraRumor", label: "白縫様の噂を聞いた", how: "調べもので聞き込みをする"},
 { id: "whiteThread", label: "白い絹糸を手に入れた", how: "森で採取する", check: () => hasItem("白い絹糸")},
 { id: "rainSign", label: "濡れた足跡と雨の気配を見つけた", how: "調べもので跡を追う／森や通りを調べる"},
-{ id: "bookZukan", label: "怪異図鑑で白縫様を読んだ", how: "自宅の本棚で怪異図鑑を読む", check: () => know("zukan")},
-{ id: "recordCheck", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
+{ id: "bookZukan2", label: "怪異図鑑で白縫様を読んだ", how: "自宅の本棚で怪異図鑑を読む"},
+{ id: "recordCheck2", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
 ]},
 { chapter: 3, next: 4, need: 2, phase: 1, readyLabel: "田村さんの様子を見に行く",
 title: "赤縄様の祠と、田村さんのことを調べる",
@@ -1430,8 +1432,8 @@ clues: [
 { id: "shrineRope", label: "祠の赤い縄を調べた", how: "赤縄様の祠へ行く／祠を調べる"},
 { id: "tamuraTalk", label: "田村さんと話した", how: "挨拶回りや散策で田村さんに会う"},
 { id: "tomeRumor", label: "トメさんに祠の話を聞いた", how: "調べもので聞き込みをする"},
-{ id: "bookZukan", label: "怪異図鑑で赤縄様を読んだ", how: "自宅の本棚で怪異図鑑を読む", check: () => know("zukan")},
-{ id: "recordCheck", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
+{ id: "bookZukan3", label: "怪異図鑑で赤縄様を読んだ", how: "自宅の本棚で怪異図鑑を読む"},
+{ id: "recordCheck3", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
 ]},
 { chapter: 4, next: 5, need: 2, phase: 1, readyLabel: "村の奥、深部へ進む",
 title: "村の奥、地図にない集落への道を探す",
@@ -1440,7 +1442,7 @@ clues: [
 { id: "askKyouya", label: "狂矢に村の奥を尋ねた", how: "機構を訪ねる／機構を調べる"},
 { id: "deepRumor", label: "深部の噂を聞いた", how: "調べもので聞き込みをする"},
 { id: "humanityLow", label: "人間性が薄れ、見えるものが増えた", how: "怪異と深く関わる（人間性82以下）", check: () => S.humanity <= 82},
-{ id: "recordCheck", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
+{ id: "recordCheck4", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
 ]},
 { chapter: 5, next: 6, need: 2, phase: 2, readyLabel: "夕闇神楽の日を迎える",
 title: "夕闇神楽の準備を進める",
@@ -1449,7 +1451,7 @@ clues: [
 { id: "festivalHelp", label: "神楽の準備を手伝った", how: "祠で榊原さんの準備を手伝う", check: () =>!!S.flags.festivalHelp},
 { id: "offering", label: "供物になる実を3つ集めた", how: "実の採取をする", check: () => fruitCount() >= 3},
 { id: "sakakibaraRumor", label: "榊原さんに神楽の話を聞いた", how: "調べもので聞き込みをする／祠を調べる"},
-{ id: "recordCheck", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
+{ id: "recordCheck5", label: "記録と照合した", how: "調べもので記録と照合する／本を読む"}
 ]}
 ];
 function clueGot(c) { return hasClue(c.id) || (c.check?!!c.check(): false);}
@@ -1493,23 +1495,23 @@ fns[obj.next]();
 const INVESTIGATE = {
 1: { rumor: ["suzuRumor", "売店で聞き込みをした。トメさんが笑う。「屋根裏の鈴？　鈴鼠だよ。盗み癖はあるけど、仲良くなると失くし物を持ってきてくれるんだ」"],
 trace: ["suzuTrace", "家の周りで小さな足跡を追った。足跡は屋根裏へ続き、ところどころに鈴の音の余韻が残っている。"],
-record: ["recordCheck", "記録と照合した。屋根裏の鈴の音は、鈴鼠の神楽鈴で間違いなさそうだ。"],
+record: ["recordCheck1", "記録と照合した。屋根裏の鈴の音は、鈴鼠の神楽鈴で間違いなさそうだ。"],
 place: ["suzuBell", "自宅を調べた。屋根裏から、ちりん、と小さく鈴が鳴る。確かに何か住んでいる。"]},
 2: { rumor: ["shiraRumor", "聞き込みをした。「雨の日は白縫様が来るよ。破れた服を繕ってくれるけど、縫い目は数えちゃいけない」"],
 trace: ["rainSign", "濡れた足跡を追った。足跡は途中で消え、白い糸が一本、石畳に残されていた。"],
-record: ["recordCheck", "記録と照合した。雨の日の訪問者は白縫様。糸で顔を覆い、衣服を繕うという。"],
+record: ["recordCheck2", "記録と照合した。雨の日の訪問者は白縫様。糸で顔を覆い、衣服を繕うという。"],
 place: ["rainSign", "辺りを調べると、雨の匂いと一緒に、白い糸の切れ端が風に揺れていた。"]},
 3: { rumor: ["tomeRumor", "トメさんに聞いた。「赤縄様の祠はね、忘れたい記憶を奉納できるんだ。田村さんは……最近、少し様子がおかしいねえ」"],
 trace: ["tamuraTalk", "田村さんの家を訪ねた。穏やかに笑っているが、子供部屋の扉だけが、ずっと閉まったままだ。"],
-record: ["recordCheck", "記録と照合した。赤縄様への記憶の奉納は、村の正式な風習として記されている。"],
+record: ["recordCheck3", "記録と照合した。赤縄様への記憶の奉納は、村の正式な風習として記されている。"],
 place: ["shrineRope", "祠を調べた。赤い縄の結び目の一つひとつに、誰かの忘れたい記憶が結ばれている。"]},
 4: { rumor: ["deepRumor", "聞き込みをした。「村の奥には、地図にない集落があるって話だよ。人間より怪異の方が多いらしい」"],
 trace: ["deepPath", "森の奥で跡を追った。洗濯物の干された集落へ続く、細い道を見つけた。"],
-record: ["recordCheck", "記録と照合した。深部の集落は、機構の記録にも「日常の場」として記されている。"],
+record: ["recordCheck4", "記録と照合した。深部の集落は、機構の記録にも「日常の場」として記されている。"],
 place: ["askKyouya", "機構で尋ねた。狂矢が微笑む。「村の奥へは、見えるようになった者だけが辿り着けます。……{name}様は、もう見えているのでは」"]},
 5: { rumor: ["sakakibaraRumor", "榊原さんに聞いた。「夕闇神楽は、村人も怪異も一緒に迎える祭りです。供物と、決断の準備をなさってください」"],
 trace: ["offeringHint", "供物の実が成る木々を確かめた。実の採取で、神楽の供物を集められそうだ。"],
-record: ["recordCheck", "記録と照合した。神楽の日、村に留まるか帰るかの決断が訪れるという。"],
+record: ["recordCheck5", "記録と照合した。神楽の日、村に留まるか帰るかの決断が訪れるという。"],
 place: ["sakakibaraRumor", "祠を調べた。神楽の準備が進み、供物の籠と鈴が並んでいる。榊原さんが作法を教えてくれた。"]}
 };
 function investigateResult(kind) {
